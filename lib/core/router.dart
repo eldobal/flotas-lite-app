@@ -1,0 +1,65 @@
+import 'package:go_router/go_router.dart';
+
+import '../features/alerts/presentation/alerts_page.dart';
+import '../features/auth/presentation/login_page.dart';
+import '../features/geofences/presentation/geofence_editor_page.dart';
+import '../features/geofences/presentation/geofences_page.dart';
+import '../features/vehicles/presentation/map_page.dart';
+import '../features/vehicles/presentation/vehicle_detail_page.dart';
+import '../features/vehicles/presentation/vehicle_form_page.dart';
+import '../features/vehicles/presentation/vehicles_page.dart';
+import 'home_shell.dart';
+import 'session/session_manager.dart';
+
+GoRouter createRouter(SessionManager session) => GoRouter(
+  initialLocation: '/map',
+  refreshListenable: session,
+  redirect: (_, state) {
+    final atLogin = state.matchedLocation == '/login';
+    if (!session.isLoggedIn) return atLogin ? null : '/login';
+    return atLogin ? '/map' : null;
+  },
+  routes: [
+    GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
+    // Todo lo que está aquí dentro comparte los datos de la sesión.
+    ShellRoute(
+      builder: (_, _, child) => SessionScope(child: child),
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, shell) => HomeShell(shell: shell),
+          branches: [
+            StatefulShellBranch(
+              routes: [GoRoute(path: '/map', builder: (_, _) => const MapPage())],
+            ),
+            StatefulShellBranch(
+              routes: [GoRoute(path: '/vehicles', builder: (_, _) => const VehiclesPage())],
+            ),
+            StatefulShellBranch(
+              routes: [GoRoute(path: '/geofences', builder: (_, _) => const GeofencesPage())],
+            ),
+            StatefulShellBranch(
+              routes: [GoRoute(path: '/alerts', builder: (_, _) => const AlertsPage())],
+            ),
+          ],
+        ),
+        // Pantallas completas, sin la barra inferior.
+        GoRoute(path: '/vehicles/new', builder: (_, _) => const VehicleFormPage()),
+        GoRoute(
+          path: r'/vehicles/:id(\d+)',
+          builder: (_, state) => VehicleDetailPage(id: _id(state)),
+        ),
+        GoRoute(
+          path: r'/vehicles/:id(\d+)/edit',
+          builder: (_, state) => VehicleFormPage(id: _id(state)),
+        ),
+        GoRoute(path: '/geofences/new', builder: (_, _) => const GeofenceEditorPage()),
+        GoRoute(
+          path: r'/geofences/:id(\d+)/edit',
+          builder: (_, state) => GeofenceEditorPage(id: _id(state)),
+        ),
+      ],
+    ),
+  ],
+);
+
+int _id(GoRouterState state) => int.parse(state.pathParameters['id']!);
