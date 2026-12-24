@@ -38,13 +38,22 @@ flutter build apk --dart-define=API_URL=https://api.ejemplo.cl
 flutter analyze && flutter test
 ```
 
+## Ver las pantallas sin backend
+
+```bash
+flutter widget-preview start
+```
+
+Abre cada pantalla en claro y oscuro con los datos de ejemplo de `lib/previews.dart`. Los mapas sí necesitan internet. La barra de navegación no aparece: para verla, corre la app. Los previews son para mirar: no tienen router, así que tocar algo que navega da un error.
+
 ## Estructura
 
 ```
 lib/
   main.dart      crea las dependencias
-  app.dart       tema, idioma y router
-  core/          lo compartido: red, sesión, tiempo real, navegación, widgets
+  app.dart       idioma y router
+  previews.dart  pantallas con datos de ejemplo para el Widget Previewer
+  core/          lo compartido: tema, red, sesión, tiempo real, navegación, widgets
   features/
     auth/  vehicles/  geofences/  alerts/
       domain/        entidades e interfaz del repositorio

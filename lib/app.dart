@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/theme.dart';
+
 class FlotasApp extends StatelessWidget {
   const FlotasApp({super.key, required this.router});
 
@@ -9,16 +11,11 @@ class FlotasApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp.router(
     title: 'Flotas Lite',
-    theme: _theme(Brightness.light),
-    darkTheme: _theme(Brightness.dark),
+    theme: appTheme(Brightness.light),
+    darkTheme: appTheme(Brightness.dark),
     locale: const Locale('es'),
     supportedLocales: const [Locale('es')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     routerConfig: router,
   );
 }
-
-ThemeData _theme(Brightness brightness) => ThemeData(
-  colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B57D0), brightness: brightness),
-  inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
-);
