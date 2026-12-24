@@ -6,6 +6,13 @@ Cliente de `../flotas-lite` (Spring Boot). Contexto y comandos en README.md.
 - `flutter analyze && flutter test --reporter=compact`
 - `dart format lib test` (ancho 100, en analysis_options.yaml)
 
+## Desarrollo guiado por specs (OpenSpec)
+- `openspec/specs/` dice cómo se comporta la app hoy. Léela antes de cambiar comportamiento.
+- Todo cambio de comportamiento empieza con `/openspec-propose` y espera la revisión del usuario antes de escribir código. Después, `/openspec-apply-change` y `/openspec-archive-change`.
+- Si el código no cumple una spec, corregirlo es un arreglo y no necesita propuesta. Tampoco los refactors ni las dependencias.
+- Contexto y reglas para los artefactos: `openspec/config.yaml`.
+- Antes de cerrar un cambio: `openspec validate --all --strict`, `flutter analyze` y `flutter test`.
+
 ## Reglas
 - Features en `lib/features/<nombre>/{domain,data,presentation}`. Cubit → repositorio, sin use cases.
 - `domain` no importa Dio ni `data`. El JSON se traduce solo en `data/`.

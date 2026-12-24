@@ -54,9 +54,20 @@ lib/
 
 El Cubit llama directo al repositorio: no hay use cases.
 
+## Cambiar la app (SDD con OpenSpec)
+
+`openspec/specs/` describe cómo se comporta la app hoy. Un cambio de comportamiento se acuerda ahí antes de escribir código:
+
+1. `/openspec-propose "lo que quieres"` crea la propuesta en `openspec/changes/<nombre>/`.
+2. Revisas la propuesta y la corriges.
+3. `/openspec-apply-change` la implementa.
+4. `/openspec-archive-change` la archiva y actualiza las specs.
+
+Los comandos son de Claude Code. Para comprobar las specs a mano: `openspec validate --all --strict`.
+
 ## Lo que conviene saber
 
 - **Sesión:** `SessionManager` es el único que renueva tokens. El backend cierra la sesión si un refresh token se usa dos veces, por eso HTTP y WebSocket comparten la misma renovación.
-- **Tiempo real:** `LiveClient` mantiene una conexión mientras la app está visible. Al reconectar se vuelve a pedir todo por HTTP, porque el servidor no reenvía lo perdido.
+- **Tiempo real:** `LiveClient` mantiene una conexión mientras la app está visible. Al reconectar se vuelven a pedir los vehículos, las alertas y el historial abierto, porque el servidor no reenvía lo perdido. Las geocercas no se recargan.
 - **Swagger:** los campos que muestra para crear y editar geocercas son los de vehículos (`Create` y `Update` se llaman igual en los dos módulos). Los correctos están en `GeofenceRequests.java`.
 - **Mapas:** usa los servidores públicos de OpenStreetMap, que [no son para apps en producción](https://operations.osmfoundation.org/policies/tiles). Antes de publicar, contrata un proveedor y cambia la URL en `lib/core/widgets/app_map.dart`.

@@ -1,0 +1,45 @@
+schema: spec-driven
+
+context: |
+  Language: es
+  All artifacts must be written in es.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Proyecto: Flotas Lite, app Flutter (iOS y Android) para seguir una flota en vivo.
+  Es el cliente del backend Spring Boot que está en ../flotas-lite (otro repositorio).
+
+  Stack:
+  - Flutter 3.50 / Dart 3.14. Material desde package:material_ui.
+  - Estado con Cubit (flutter_bloc). Navegación con go_router. HTTP con Dio.
+  - Tiempo real con STOMP sobre WebSocket (stomp_dart_client). Mapa con flutter_map y OpenStreetMap.
+  - Sin freezed, build_runner ni get_it: las dependencias se crean en lib/main.dart.
+
+  Reglas de arquitectura (el detalle está en CLAUDE.md):
+  - Features en lib/features/<feature>/{domain,data,presentation}. El Cubit llama directo al
+    repositorio: no hay casos de uso.
+  - domain no importa Dio ni data. El JSON se traduce solo en data/.
+  - Los repositorios lanzan ApiException. Las listas extienden ListCubit y los envíos usan SubmitCubit.
+  - Solo SessionManager renueva tokens.
+
+  Contrato con el backend:
+  - La fuente es el código Java de ../flotas-lite, no el Swagger: los esquemas de crear y editar
+    geocercas salen mal.
+  - DELETE desactiva, no borra. Se reactiva con PUT y active: true.
+  - POST /api/telemetry es del GPS. La app no lo usa.
+
+  Convenciones:
+  - Textos de la app, specs, comentarios y commits en español.
+  - Cada cambio de comportamiento lleva tests y debe pasar flutter analyze y flutter test.
+
+rules:
+  proposal:
+    - Decir qué queda fuera de alcance.
+    - Decir si el cambio necesita algo nuevo del backend. Si es así, nombrar el endpoint o topic y no darlo por hecho.
+  specs:
+    - Escribir escenarios verificables con valores concretos (km/h, segundos, textos exactos de pantalla).
+    - Describir lo que ve quien usa la app o lo que recibe el servidor, no clases ni archivos.
+    - Si el cambio pide o recibe datos, cubrir también qué pasa sin conexión y con un error del servidor.
+  design:
+    - Indicar en qué capa (domain, data, presentation, core) vive cada pieza nueva.
+  tasks:
+    - Incluir tareas de tests y de verificación en simulador o emulador cuando hay UI.
