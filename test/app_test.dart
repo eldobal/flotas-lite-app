@@ -172,6 +172,18 @@ void main() {
     expect(find.text('clave-gps'), findsOneWidget);
   });
 
+  testWidgets('si reconocer falla, se avisa y la alerta sigue pendiente', (tester) async {
+    session.isLoggedIn = true;
+    alerts.failure = const ApiException('No se pudo reconocer');
+    await pumpApp(tester);
+    await tester.tap(find.text('Alertas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reconocer').first);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SnackBar, 'No se pudo reconocer'), findsOneWidget);
+    expect(find.text('Reconocer'), findsNWidgets(2));
+  });
+
   testWidgets('las pendientes se cuentan, se reconocen y llevan al vehículo', (tester) async {
     session.isLoggedIn = true;
     await pumpApp(tester);
