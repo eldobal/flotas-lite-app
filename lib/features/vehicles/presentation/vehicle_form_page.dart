@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/submit_cubit.dart';
 import '../../../core/validators.dart';
 import '../../../core/widgets/form_widgets.dart';
@@ -60,9 +61,7 @@ class _VehicleFormState extends State<_VehicleForm> {
       if (editing == null) {
         deviceKey = await fleet.create(plate: plate, name: name, speedLimitKmh: limit);
       } else {
-        // El estado activo pudo cambiar mientras el formulario estaba abierto.
-        final current = fleet.state.items.where((v) => v.id == editing.id).firstOrNull ?? editing;
-        await fleet.save(current.copyWith(plate: plate, name: name, speedLimitKmh: limit));
+        await fleet.edit(editing, plate: plate, name: name, speedLimitKmh: limit);
       }
     });
     if (!ok || !mounted) return;
@@ -70,12 +69,39 @@ class _VehicleFormState extends State<_VehicleForm> {
     if (mounted) context.pop();
   }
 
+  Future<void> _regenerateKey(Vehicle vehicle) async {
+    final fleet = context.read<FleetCubit>();
+    final submit = context.read<SubmitCubit>();
+    final accepted = await confirm(
+      context,
+      title: 'Generar clave nueva',
+      message:
+          'La clave anterior deja de funcionar al instante. El GPS de ${vehicle.plate} no podrá '
+          'enviar posiciones hasta que le configures la nueva.',
+      action: 'Generar',
+    );
+    if (!accepted) return;
+    String? deviceKey;
+    await submit.run(() async {
+      try {
+        deviceKey = await fleet.regenerateKey(vehicle.id);
+      } on ApiException catch (e) {
+        if (e.status != null) rethrow;
+        // Sin respuesta no se sabe si el servidor alcanzó a cambiarla.
+        throw const ApiException(
+          'No se recibió la clave nueva. La anterior puede haber dejado de funcionar: genera otra.',
+        );
+      }
+    });
+    if (deviceKey case final key? when mounted) await _showDeviceKey(context, key);
+  }
+
   @override
   Widget build(BuildContext context) {
     final submit = context.watch<SubmitCubit>();
     final errors = submit.state.error?.fieldErrors ?? const {};
     return PopScope(
-      // Si se sale mientras se crea el vehículo, su clave GPS se pierde: el servidor no la repite.
+      // Si se sale mientras se espera una clave GPS, se pierde: el servidor no la repite.
       canPop: !submit.state.submitting,
       child: Scaffold(
         appBar: AppBar(title: Text(widget.vehicle == null ? 'Nuevo vehículo' : 'Editar vehículo')),
@@ -87,7 +113,10 @@ class _VehicleFormState extends State<_VehicleForm> {
             children: [
               TextFormField(
                 controller: _plate,
-                decoration: const InputDecoration(labelText: 'Patente'),
+                decoration: const InputDecoration(
+                  labelText: 'Patente',
+                  prefixIcon: Icon(Icons.pin),
+                ),
                 textCapitalization: TextCapitalization.characters,
                 textInputAction: TextInputAction.next,
                 autocorrect: false,
@@ -97,7 +126,10 @@ class _VehicleFormState extends State<_VehicleForm> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _name,
-                decoration: const InputDecoration(labelText: 'Nombre'),
+                decoration: const InputDecoration(
+                  labelText: 'Nombre',
+                  prefixIcon: Icon(Icons.local_shipping),
+                ),
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.next,
                 forceErrorText: errors['name'],
@@ -108,15 +140,23 @@ class _VehicleFormState extends State<_VehicleForm> {
                 controller: _limit,
                 decoration: const InputDecoration(
                   labelText: 'Límite de velocidad',
+                  prefixIcon: Icon(Icons.speed),
                   suffixText: 'km/h',
                 ),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 forceErrorText: errors['speedLimitKmh'],
-                validator: (v) =>
-                    (parseDecimal(v) ?? 0) > 0 ? null : 'Escribe un número mayor que 0',
+                validator: validateSpeedLimit,
               ),
               const SizedBox(height: 24),
               SubmitButton(label: 'Guardar', state: submit.state, onPressed: _submit),
+              if (widget.vehicle case final vehicle?) ...[
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  icon: const Icon(Icons.key),
+                  label: const Text('Generar clave nueva'),
+                  onPressed: submit.state.submitting ? null : () => _regenerateKey(vehicle),
+                ),
+              ],
             ],
           ),
         ),
@@ -168,10 +208,18 @@ class _DeviceKeyDialogState extends State<_DeviceKeyDialog> {
               'Cópiala y configúrala en el dispositivo. '
               'El servidor la muestra solo esta vez.',
             ),
-            SelectableText(
-              widget.deviceKey,
-              // Monoespaciada, para distinguir I, l y 1. Menlo es la de iOS; monospace, la de Android.
-              style: const TextStyle(fontFamily: 'Menlo', fontFamilyFallback: ['monospace']),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: SelectableText(
+                widget.deviceKey,
+                // Monoespaciada, para distinguir I, l y 1. Menlo es la de iOS; monospace, la de Android.
+                style: const TextStyle(fontFamily: 'Menlo', fontFamilyFallback: ['monospace']),
+              ),
             ),
             OutlinedButton.icon(
               icon: Icon(_copied ? Icons.check : Icons.copy),

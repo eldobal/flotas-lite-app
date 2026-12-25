@@ -2,8 +2,10 @@ import 'package:dio/dio.dart';
 
 import '../../../core/live/live_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../domain/trip.dart';
 import '../domain/vehicle.dart';
 import '../domain/vehicle_repository.dart';
+import 'trip_model.dart';
 import 'vehicle_model.dart';
 
 class VehicleRepositoryImpl implements VehicleRepository {
@@ -11,8 +13,8 @@ class VehicleRepositoryImpl implements VehicleRepository {
 
   static const _path = '/api/vehicles';
 
-  /// El máximo que acepta la API.
-  static const _historyLimit = 500;
+  // shortcut: 5.000 posiciones por recorrido; para dibujar viajes más largos, que la API los simplifique.
+  static const _routePages = 10;
 
   final Dio _dio;
   final LiveClient _live;
@@ -24,7 +26,7 @@ class VehicleRepositoryImpl implements VehicleRepository {
   });
 
   @override
-  Future<CreatedVehicle> create({
+  Future<VehicleWithKey> create({
     required String plate,
     required String name,
     required double speedLimitKmh,
@@ -33,11 +35,7 @@ class VehicleRepositoryImpl implements VehicleRepository {
       _path,
       data: {'plate': plate, 'name': name, 'speedLimitKmh': speedLimitKmh},
     );
-    final json = response.data!;
-    return (
-      vehicle: VehicleModel.fromJson(json['vehicle'] as Map<String, dynamic>),
-      deviceKey: json['deviceKey'] as String,
-    );
+    return VehicleModel.withKeyFromJson(response.data!);
   });
 
   @override
@@ -53,15 +51,58 @@ class VehicleRepositoryImpl implements VehicleRepository {
   Future<void> deactivate(int id) => apiCall(() => _dio.delete<void>('$_path/$id'));
 
   @override
+  Future<VehicleWithKey> regenerateKey(int id) => apiCall(() async {
+    final response = await _dio.post<Map<String, dynamic>>('$_path/$id/device-key');
+    return VehicleModel.withKeyFromJson(response.data!);
+  });
+
+  @override
   Future<List<VehiclePosition>> history(int id) => apiCall(() async {
     final response = await _dio.get<List<dynamic>>(
       '$_path/$id/positions',
-      queryParameters: {'limit': _historyLimit},
+      queryParameters: {'limit': historyLimit},
     );
     return [
       for (final p in response.data!) VehicleModel.positionFromJson(p as Map<String, dynamic>),
     ];
   });
+
+  @override
+  Future<List<TripEvent>> trips(int id, {required DateTime from, required DateTime to}) =>
+      apiCall(() async {
+        final response = await _dio.get<Map<String, dynamic>>(
+          '$_path/$id/trips',
+          queryParameters: {'from': _instant(from), 'to': _instant(to)},
+        );
+        return TripModel.listFromJson(response.data!);
+      });
+
+  @override
+  Future<List<VehiclePosition>> route(int id, {required DateTime from, required DateTime to}) =>
+      apiCall(() async {
+        final points = <VehiclePosition>[];
+        var cursor = <String, dynamic>{};
+        for (var page = 0; page < _routePages; page++) {
+          final response = await _dio.get<List<dynamic>>(
+            '$_path/$id/positions',
+            queryParameters: {
+              'from': _instant(from),
+              'to': _instant(to),
+              'limit': historyLimit,
+              ...cursor,
+            },
+          );
+          final items = response.data!.cast<Map<String, dynamic>>();
+          points.addAll(items.map(VehicleModel.positionFromJson));
+          if (items.length < historyLimit) break;
+          // Se reenvían tal como llegaron: la hora puede traer más precisión que DateTime.
+          cursor = {'before': items.last['recordedAt'], 'beforeId': items.last['id']};
+        }
+        return points;
+      });
+
+  /// En UTC, con la Z: sin zona, la API no lo acepta.
+  static String _instant(DateTime time) => time.toUtc().toIso8601String();
 
   @override
   Stream<LivePosition> get livePositions => _live.positions.map(VehicleModel.liveFromJson);

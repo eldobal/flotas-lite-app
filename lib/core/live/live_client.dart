@@ -11,9 +11,13 @@ typedef Json = Map<String, dynamic>;
 
 /// La conexión en vivo con el backend. Solo escucha: el servidor rechaza los mensajes de los clientes.
 class LiveClient {
-  LiveClient(this._session);
+  /// [url] y [reconnectDelay] solo cambian en las pruebas.
+  LiveClient(this._session, {String? url, this._reconnectDelay = const Duration(seconds: 5)})
+    : _url = url ?? wsUrl;
 
   final SessionManager _session;
+  final String _url;
+  final Duration _reconnectDelay;
   final _positions = StreamController<Json>.broadcast();
   final _alerts = StreamController<Json>.broadcast();
   final _connected = StreamController<void>.broadcast();
@@ -40,7 +44,8 @@ class LiveClient {
 
     client = StompClient(
       config: StompConfig(
-        url: wsUrl,
+        url: _url,
+        reconnectDelay: _reconnectDelay,
         stompConnectHeaders: headers,
         connectionTimeout: const Duration(seconds: 10),
         // El broker del backend no envía heartbeats; el ping detecta una conexión muerta.

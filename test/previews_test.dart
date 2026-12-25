@@ -8,8 +8,12 @@ void main() {
     'mapa': mapPreview,
     'vehículos': vehiclesPreview,
     'detalle': vehicleDetailPreview,
+    'viajes': tripsPreview,
+    'recorrido': routePreview,
     'formulario': vehicleFormPreview,
+    'editar vehículo': vehicleEditPreview,
     'geocercas': geofencesPreview,
+    'editor de geocerca': geofenceEditorPreview,
     'alertas': alertsPreview,
   };
 
@@ -18,8 +22,9 @@ void main() {
     Widget screen, {
     Brightness brightness = Brightness.light,
     double textScale = 1,
+    Size size = const Size(390, 844),
   }) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     tester.platformDispatcher.platformBrightnessTestValue = brightness;
@@ -43,5 +48,47 @@ void main() {
     await tester.tap(find.byTooltip('Cerrar sesión'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgets('el resumen del mapa entra en la pantalla con letra grande', (tester) async {
+    await pump(tester, mapPreview(), textScale: 1.5);
+    await tester.tap(find.text('FGHJ45'));
+    await tester.pumpAndSettle();
+    expect(find.text('38 km/h (límite 60 km/h)'), findsOneWidget);
+    expect(find.text('Ver detalle'), findsOneWidget);
+  });
+
+  testWidgets('el formulario de geocerca entra en la pantalla con letra grande', (tester) async {
+    await pump(tester, geofenceEditorPreview(), textScale: 1.5);
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Avisar al salir'), findsOneWidget);
+    expect(find.text('Guardar').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('el inicio de sesión se puede desplazar en un teléfono chico', (tester) async {
+    await pump(tester, loginPreview(), textScale: 1.5, size: const Size(320, 568));
+    await tester.scrollUntilVisible(
+      find.text('Iniciar sesión'),
+      100,
+      // Los campos de texto también son desplazables: el primero es la pantalla.
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Iniciar sesión').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('reconocer todas entra en la pantalla con letra grande', (tester) async {
+    await pump(tester, alertsPreview(), textScale: 1.5);
+    await tester.tap(find.text('Reconocer todas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reconocer 3 alertas'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Reconocer').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('generar una clave entra en la pantalla con letra grande', (tester) async {
+    await pump(tester, vehicleEditPreview(), textScale: 1.5);
+    await tester.tap(find.text('Generar clave nueva'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Generar').hitTestable(), findsOneWidget);
   });
 }

@@ -16,12 +16,16 @@ import 'features/auth/domain/auth_repository.dart';
 import 'features/auth/presentation/login_page.dart';
 import 'features/geofences/domain/geofence.dart';
 import 'features/geofences/domain/geofence_repository.dart';
+import 'features/geofences/presentation/geofence_editor_page.dart';
 import 'features/geofences/presentation/geofences_cubit.dart';
 import 'features/geofences/presentation/geofences_page.dart';
+import 'features/vehicles/domain/trip.dart';
 import 'features/vehicles/domain/vehicle.dart';
 import 'features/vehicles/domain/vehicle_repository.dart';
 import 'features/vehicles/presentation/fleet_cubit.dart';
 import 'features/vehicles/presentation/map_page.dart';
+import 'features/vehicles/presentation/route_page.dart';
+import 'features/vehicles/presentation/trips_page.dart';
 import 'features/vehicles/presentation/vehicle_detail_page.dart';
 import 'features/vehicles/presentation/vehicle_form_page.dart';
 import 'features/vehicles/presentation/vehicles_page.dart';
@@ -38,11 +42,42 @@ Widget vehiclesPreview() => const VehiclesPage();
 @ScreenPreview('Detalle de vehículo')
 Widget vehicleDetailPreview() => const VehicleDetailPage(id: 1);
 
+@ScreenPreview('Viajes')
+Widget tripsPreview() => const TripsPage(id: 1);
+
+@ScreenPreview('Recorrido de un viaje')
+Widget routePreview() => RoutePage(
+  id: 1,
+  trip: Trip(
+    // Las posiciones de ejemplo empiezan 30 minutos antes de las 15:30: el recorrido se ve parcial.
+    start: _date.subtract(const Duration(minutes: 42)),
+    end: _date,
+    distanceKm: 14.1,
+    maxSpeedKmh: 96,
+  ),
+);
+
 @ScreenPreview('Nuevo vehículo')
 Widget vehicleFormPreview() => const VehicleFormPage();
 
+@ScreenPreview('Editar vehículo')
+Widget vehicleEditPreview() => Builder(
+  // El formulario lee el vehículo al abrirse: hay que esperar a que cargue la lista.
+  builder: (context) => context.watch<FleetCubit>().state.items.isEmpty
+      ? const SizedBox()
+      : const VehicleFormPage(id: 1),
+);
+
 @ScreenPreview('Geocercas')
 Widget geofencesPreview() => const GeofencesPage();
+
+@ScreenPreview('Editar geocerca')
+Widget geofenceEditorPreview() => Builder(
+  // El editor lee la geocerca al abrirse: hay que esperar a que cargue la lista.
+  builder: (context) => context.watch<GeofencesCubit>().state.items.isEmpty
+      ? const SizedBox()
+      : const GeofenceEditorPage(id: 1),
+);
 
 @ScreenPreview('Alertas')
 Widget alertsPreview() => const AlertsPage();
@@ -76,7 +111,9 @@ Widget previewApp(Widget child) => MultiRepositoryProvider(
   ],
   child: MultiBlocProvider(
     providers: [
-      BlocProvider(create: (c) => FleetCubit(c.read<VehicleRepository>())..load()),
+      BlocProvider(
+        create: (c) => FleetCubit(c.read<VehicleRepository>(), now: () => _date)..load(),
+      ),
       BlocProvider(create: (c) => GeofencesCubit(c.read<GeofenceRepository>())..load()),
       BlocProvider(create: (c) => AlertsCubit(c.read<AlertRepository>())..load()),
     ],
@@ -97,8 +134,13 @@ Widget previewApp(Widget child) => MultiRepositoryProvider(
 
 final _date = DateTime.utc(2026, 12, 23, 15, 30);
 
-VehiclePosition _position(double lat, double lng, {required double speed}) =>
-    VehiclePosition(point: LatLng(lat, lng), recordedAt: _date, speedKmh: speed, heading: 45);
+VehiclePosition _position(double lat, double lng, {required double speed, int minutesAgo = 0}) =>
+    VehiclePosition(
+      point: LatLng(lat, lng),
+      recordedAt: _date.subtract(Duration(minutes: minutesAgo)),
+      speedKmh: speed,
+      heading: 45,
+    );
 
 class _Auth implements AuthRepository {
   @override
@@ -136,7 +178,28 @@ class _Vehicles implements VehicleRepository {
     _position(-33.455, -70.655, speed: 40),
   ];
   @override
-  Future<CreatedVehicle> create({
+  Future<List<TripEvent>> trips(int id, {required DateTime from, required DateTime to}) async {
+    DateTime at(int hour, int minute) => from.add(Duration(hours: hour, minutes: minute));
+    return [
+      Trip(start: at(8, 10), end: at(8, 52), distanceKm: 14.1, maxSpeedKmh: 58),
+      Stop(start: at(8, 52), end: at(10, 42)),
+      Trip(start: at(10, 42), end: at(11, 27), distanceKm: 16.8, maxSpeedKmh: 96),
+    ];
+  }
+
+  @override
+  Future<List<VehiclePosition>> route(
+    int id, {
+    required DateTime from,
+    required DateTime to,
+  }) async => [
+    _position(-33.43, -70.65, speed: 96),
+    _position(-33.44, -70.66, speed: 72, minutesAgo: 15),
+    _position(-33.455, -70.655, speed: 40, minutesAgo: 30),
+  ];
+
+  @override
+  Future<VehicleWithKey> create({
     required String plate,
     required String name,
     required double speedLimitKmh,
@@ -149,6 +212,9 @@ class _Vehicles implements VehicleRepository {
   @override
   Future<void> deactivate(int id) async {}
   @override
+  Future<VehicleWithKey> regenerateKey(int id) async =>
+      (vehicle: (await list()).firstWhere((v) => v.id == id), deviceKey: 'clave-de-ejemplo');
+  @override
   Stream<LivePosition> get livePositions => const Stream.empty();
   @override
   Stream<void> get onReconnected => const Stream.empty();
@@ -156,6 +222,13 @@ class _Vehicles implements VehicleRepository {
 
 class _Alerts implements AlertRepository {
   final _all = [
+    Alert(
+      id: 4,
+      type: AlertType.noSignal,
+      vehicleId: 3,
+      message: 'KLPR67 sin señal hace 5 min',
+      createdAt: _date,
+    ),
     Alert(
       id: 3,
       type: AlertType.overspeed,
@@ -186,6 +259,9 @@ class _Alerts implements AlertRepository {
   @override
   Future<Alert> acknowledge(int id) async => _all.firstWhere((a) => a.id == id);
   @override
+  Future<List<Alert>> acknowledgeAll(List<int> ids) async =>
+      _all.where((a) => ids.contains(a.id)).toList();
+  @override
   Stream<Alert> get liveAlerts => const Stream.empty();
   @override
   Stream<void> get onReconnected => const Stream.empty();
@@ -211,7 +287,12 @@ class _Geofences implements GeofenceRepository {
     Geofence(
       id: 2,
       name: 'Zona antigua',
-      boundary: _boundary,
+      boundary: [
+        LatLng(-33.47, -70.69),
+        LatLng(-33.468, -70.665),
+        LatLng(-33.485, -70.66),
+        LatLng(-33.49, -70.68),
+      ],
       alertOnEnter: true,
       alertOnExit: false,
       active: false,
@@ -235,4 +316,6 @@ class _Geofences implements GeofenceRepository {
   Future<Geofence> update(Geofence geofence) async => geofence;
   @override
   Future<void> deactivate(int id) async {}
+  @override
+  Stream<void> get onReconnected => const Stream.empty();
 }

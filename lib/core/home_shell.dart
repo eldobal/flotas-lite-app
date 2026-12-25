@@ -13,9 +13,12 @@ import 'live/live_client.dart';
 /// Lo que vive mientras hay una sesión: los datos en memoria y la conexión en vivo.
 /// Al cerrar sesión se destruye, así que nada pasa de una cuenta a otra.
 class SessionScope extends StatefulWidget {
-  const SessionScope({super.key, required this.child});
+  const SessionScope({super.key, required this.child, this.now = DateTime.now});
 
   final Widget child;
+
+  /// El reloj con el que se calcula quién está sin señal. Los tests lo controlan.
+  final DateTime Function() now;
 
   @override
   State<SessionScope> createState() => _SessionScopeState();
@@ -43,7 +46,13 @@ class _SessionScopeState extends State<SessionScope> {
   @override
   Widget build(BuildContext context) => MultiBlocProvider(
     providers: [
-      BlocProvider(create: (c) => FleetCubit(c.read<VehicleRepository>())..load()),
+      BlocProvider(
+        create: (c) => FleetCubit(
+          c.read<VehicleRepository>(),
+          offline: c.read<LiveClient>().offline,
+          now: widget.now,
+        )..load(),
+      ),
       BlocProvider(create: (c) => GeofencesCubit(c.read<GeofenceRepository>())..load()),
       BlocProvider(lazy: false, create: (c) => AlertsCubit(c.read<AlertRepository>())..load()),
     ],
@@ -106,11 +115,19 @@ class _OfflineBar extends StatelessWidget {
       child: Container(
         width: double.infinity,
         color: colors.errorContainer,
-        padding: const EdgeInsets.all(8),
-        child: Text(
-          'Sin conexión en vivo. Reintentando…',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: colors.onErrorContainer),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 8,
+          children: [
+            Icon(Icons.cloud_off, size: 18, color: colors.onErrorContainer),
+            Flexible(
+              child: Text(
+                'Sin conexión en vivo. Reintentando…',
+                style: TextStyle(color: colors.onErrorContainer, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ),
       ),
     );

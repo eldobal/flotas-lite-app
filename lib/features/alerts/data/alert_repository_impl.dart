@@ -18,8 +18,8 @@ class AlertRepositoryImpl implements AlertRepository {
   Future<List<Alert>> list({required bool onlyOpen}) => apiCall(() async {
     final response = await _dio.get<List<dynamic>>(
       _path,
-      // shortcut: la API no pagina; 500 es su máximo. Con más alertas pendientes, agregar paginación al backend.
-      queryParameters: {'open': onlyOpen, 'limit': onlyOpen ? 500 : 100},
+      // shortcut: la API no pagina y tiene un máximo. Con más alertas pendientes, agregar paginación al backend.
+      queryParameters: {'open': onlyOpen, 'limit': onlyOpen ? maxOpenAlerts : 100},
     );
     return [for (final a in response.data!) AlertModel.fromJson(a as Map<String, dynamic>)];
   });
@@ -28,6 +28,12 @@ class AlertRepositoryImpl implements AlertRepository {
   Future<Alert> acknowledge(int id) => apiCall(() async {
     final response = await _dio.post<Map<String, dynamic>>('$_path/$id/acknowledge');
     return AlertModel.fromJson(response.data!);
+  });
+
+  @override
+  Future<List<Alert>> acknowledgeAll(List<int> ids) => apiCall(() async {
+    final response = await _dio.post<List<dynamic>>('$_path/acknowledge', data: {'ids': ids});
+    return [for (final a in response.data!) AlertModel.fromJson(a as Map<String, dynamic>)];
   });
 
   @override

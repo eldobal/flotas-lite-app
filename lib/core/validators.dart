@@ -11,6 +11,12 @@ String? validateName(String? value) {
   return name.length > 100 ? 'Máximo 100 caracteres' : null;
 }
 
+String? validateSpeedLimit(String? value) {
+  final limit = parseDecimal(value) ?? 0;
+  if (limit <= 0) return 'Escribe un número mayor que 0';
+  return limit > 400 ? 'Máximo 400 km/h' : null;
+}
+
 /// Acepta coma o punto decimal.
 double? parseDecimal(String? value) {
   final number = double.tryParse((value ?? '').trim().replaceFirst(',', '.'));

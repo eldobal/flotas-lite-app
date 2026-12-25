@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -41,4 +43,12 @@ class ListCubit<T> extends Cubit<ListState<T>> {
 
   void setItems(List<T> items) =>
       emit(ListState(items: items, loading: state.loading, error: state.error));
+
+  /// Muestra un cambio que el servidor ya guardó. La respuesta de una carga pedida antes puede no
+  /// traerlo y lo desharía en pantalla: se pide otra, que descarta la anterior.
+  void setSaved(List<T> items) {
+    if (isClosed) return;
+    setItems(items);
+    if (state.loading) unawaited(load());
+  }
 }

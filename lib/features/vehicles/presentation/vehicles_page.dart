@@ -7,6 +7,8 @@ import '../../../core/widgets/async_list.dart';
 import '../../auth/presentation/logout_button.dart';
 import '../domain/vehicle.dart';
 import 'fleet_cubit.dart';
+import 'plate.dart';
+import 'speed_bar.dart';
 
 class VehiclesPage extends StatelessWidget {
   const VehiclesPage({super.key});
@@ -17,6 +19,8 @@ class VehiclesPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Vehículos'), actions: const [LogoutButton()]),
       floatingActionButton: FloatingActionButton(
+        // Sin Hero: cada pestaña tiene su botón y, al abrir otra pantalla, chocarían.
+        heroTag: null,
         tooltip: 'Nuevo vehículo',
         onPressed: () => context.push('/vehicles/new'),
         child: const Icon(Icons.add),
@@ -24,22 +28,82 @@ class VehiclesPage extends StatelessWidget {
       body: AsyncList<Vehicle>(
         state: fleet.state,
         onRefresh: fleet.load,
+        emptyIcon: Icons.local_shipping,
         emptyText: 'Aún no hay vehículos.',
-        itemBuilder: (context, v) => ListTile(
-          textColor: v.active ? null : Theme.of(context).disabledColor,
-          iconColor: v.active ? null : Theme.of(context).disabledColor,
-          onTap: () => context.push('/vehicles/${v.id}'),
-          leading: const Icon(Icons.local_shipping),
-          title: Text(v.plate),
-          subtitle: Text(v.active ? v.name : '${v.name} · Desactivado'),
-          trailing: Text(
-            v.lastPosition == null ? 'Sin posición' : formatSpeed(v.lastPosition!.speedKmh),
-            style: v.isSpeeding && v.active
-                ? TextStyle(color: Theme.of(context).colorScheme.error)
-                : null,
-          ),
-        ),
+        itemBuilder: (_, v) => _VehicleCard(key: ValueKey(v.id), vehicle: v),
       ),
+    );
+  }
+}
+
+class _VehicleCard extends StatelessWidget {
+  const _VehicleCard({super.key, required this.vehicle});
+
+  final Vehicle vehicle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final v = vehicle;
+    return ValueListenableBuilder(
+      valueListenable: context.read<FleetCubit>().clock,
+      builder: (context, clock, _) {
+        final silence = v.silenceAt(clock.now);
+        return MergeSemantics(
+          child: Card(
+            child: InkWell(
+              onTap: () => context.push('/vehicles/${v.id}'),
+              child: Opacity(
+                opacity: v.active ? 1 : 0.55,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        spacing: 12,
+                        children: [
+                          VehiclePlate(v.plate),
+                          Expanded(
+                            child: v.lastPosition == null || silence != null
+                                ? Text(
+                                    silence == null
+                                        ? 'Sin posición'
+                                        : formatSilence(silence, offline: clock.offline),
+                                    textAlign: TextAlign.end,
+                                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                                  )
+                                : Text(
+                                    formatSpeed(v.lastPosition!.speedKmh),
+                                    textAlign: TextAlign.end,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      color: v.isSpeeding && v.active
+                                          ? theme.colorScheme.error
+                                          : null,
+                                      // Ancho fijo: el número cambia en vivo.
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        v.active ? v.name : '${v.name} · Desactivado',
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      if (v.active && v.lastPosition != null && silence == null) ...[
+                        const SizedBox(height: 12),
+                        SpeedBar(vehicle: v),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

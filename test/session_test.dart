@@ -10,18 +10,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 class MemoryStorage implements TokenStorage {
   SessionTokens? saved;
+  bool failing = false;
 
   @override
   Future<SessionTokens?> read() async => saved;
   @override
-  Future<void> write(SessionTokens t) async => saved = t;
+  Future<void> write(SessionTokens t) async => failing ? throw Exception('bloqueado') : saved = t;
   @override
-  Future<void> clear() async => saved = null;
+  Future<void> clear() async => failing ? throw Exception('bloqueado') : saved = null;
 }
 
 /// Imita al backend: cada refresh token sirve una vez y solo vale el último access token.
 class FakeBackend implements HttpClientAdapter {
   int refreshes = 0;
+  int logouts = 0;
   int generation = 1;
   bool offlineOnRefresh = false;
   bool rejectRefresh = false;
@@ -35,7 +37,10 @@ class FakeBackend implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     await Future<void>.delayed(const Duration(milliseconds: 1));
-    if (options.path == '/api/auth/logout') return _json(204, null);
+    if (options.path == '/api/auth/logout') {
+      logouts++;
+      return _json(204, null);
+    }
     if (options.path == '/api/auth/refresh') {
       refreshes++;
       await holdRefresh?.future;
@@ -138,6 +143,16 @@ void main() {
 
     expect(session.isLoggedIn, isFalse);
     expect(storage.saved, isNull);
+  });
+
+  test('si el teléfono no puede guardar, la sesión sigue y se cierra en el servidor', () async {
+    storage.failing = true;
+    expect((await api.get<dynamic>('/api/vehicles')).statusCode, 200);
+    expect(session.accessToken, 'access-2');
+
+    await session.logout();
+    expect(session.isLoggedIn, isFalse);
+    expect(backend.logouts, 1);
   });
 
   test('freshToken renueva solo si el token está por vencer', () async {

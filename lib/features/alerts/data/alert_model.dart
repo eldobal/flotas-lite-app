@@ -7,6 +7,7 @@ abstract final class AlertModel {
       'GEOFENCE_ENTER' => AlertType.geofenceEnter,
       'GEOFENCE_EXIT' => AlertType.geofenceExit,
       'OVERSPEED' => AlertType.overspeed,
+      'NO_SIGNAL' => AlertType.noSignal,
       // Un tipo nuevo del backend no debe romper la lista: su mensaje igual se entiende.
       _ => AlertType.unknown,
     },
