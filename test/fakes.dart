@@ -5,9 +5,12 @@ import 'package:flotas_lite_app/features/alerts/domain/alert.dart';
 import 'package:flotas_lite_app/features/alerts/domain/alert_repository.dart';
 import 'package:flotas_lite_app/features/geofences/domain/geofence.dart';
 import 'package:flotas_lite_app/features/geofences/domain/geofence_repository.dart';
+import 'package:flotas_lite_app/features/vehicles/domain/trip.dart';
 import 'package:flotas_lite_app/features/vehicles/domain/vehicle.dart';
 import 'package:flotas_lite_app/features/vehicles/domain/vehicle_repository.dart';
 import 'package:latlong2/latlong.dart';
+
+const noConnection = ApiException('No se pudo conectar con el servidor. Revisa tu conexión.');
 
 final noon = DateTime.utc(2026, 12, 23, 12);
 
@@ -27,9 +30,9 @@ Vehicle vehicle(int id, String plate, {VehiclePosition? position}) => Vehicle(
   lastPosition: position,
 );
 
-Alert alert(int id, {bool open = true}) => Alert(
+Alert alert(int id, {bool open = true, AlertType type = AlertType.overspeed}) => Alert(
   id: id,
-  type: AlertType.overspeed,
+  type: type,
   vehicleId: 1,
   message: 'Alerta $id',
   createdAt: noon,
@@ -41,13 +44,15 @@ class FakeVehicles implements VehicleRepository {
   final reconnected = StreamController<void>.broadcast(sync: true);
   Future<List<Vehicle>> Function() onList = () async => [];
   Future<List<VehiclePosition>> Function() onHistory = () async => [];
+  Future<List<TripEvent>> Function(DateTime from, DateTime to) onTrips = (_, _) async => [];
+  Future<List<VehiclePosition>> Function() onRoute = () async => [];
   Completer<void>? holdCreate;
   ApiException? failure;
 
   @override
   Future<List<Vehicle>> list() => onList();
   @override
-  Future<CreatedVehicle> create({
+  Future<VehicleWithKey> create({
     required String plate,
     required String name,
     required double speedLimitKmh,
@@ -61,8 +66,19 @@ class FakeVehicles implements VehicleRepository {
   Future<Vehicle> update(Vehicle v) async => failure == null ? v : throw failure!;
   @override
   Future<void> deactivate(int id) async => failure == null ? null : throw failure!;
+  Future<VehicleWithKey> Function(int id) onRegenerateKey = (id) async =>
+      (vehicle: vehicle(id, 'AAAA11'), deviceKey: 'clave-nueva');
+
+  @override
+  Future<VehicleWithKey> regenerateKey(int id) => onRegenerateKey(id);
   @override
   Future<List<VehiclePosition>> history(int id) => onHistory();
+  @override
+  Future<List<TripEvent>> trips(int id, {required DateTime from, required DateTime to}) =>
+      onTrips(from, to);
+  @override
+  Future<List<VehiclePosition>> route(int id, {required DateTime from, required DateTime to}) =>
+      onRoute();
   @override
   Stream<LivePosition> get livePositions => live.stream;
   @override
@@ -79,36 +95,75 @@ class FakeAlerts implements AlertRepository {
   @override
   Future<Alert> acknowledge(int id) async =>
       failure == null ? alert(id, open: false) : throw failure!;
+
+  /// Lo que recibió el servidor en cada llamada a [acknowledgeAll].
+  final acknowledged = <List<int>>[];
+  Completer<void>? holdAcknowledge;
+
+  @override
+  Future<List<Alert>> acknowledgeAll(List<int> ids) async {
+    await holdAcknowledge?.future;
+    if (failure case final f?) throw f;
+    acknowledged.add(ids);
+    // El servidor no garantiza el orden.
+    return [for (final id in ids.reversed) alert(id, open: false)];
+  }
+
   @override
   Stream<Alert> get liveAlerts => live.stream;
   @override
   Stream<void> get onReconnected => const Stream.empty();
 }
 
+/// Guarda como el servidor: cada [create] agrega una, aunque se repita.
 class FakeGeofences implements GeofenceRepository {
+  final reconnected = StreamController<void>.broadcast(sync: true);
   List<Geofence> items = [];
+
+  /// Falla toda petición, sin llegar al servidor.
   ApiException? failure;
 
+  /// El servidor crea la geocerca, pero su respuesta no llega.
+  bool loseResponse = false;
+  Completer<void>? holdCreate;
+
   @override
-  Future<List<Geofence>> list() async => items;
+  Future<List<Geofence>> list() async => failure == null ? [...items] : throw failure!;
   @override
   Future<Geofence> create({
     required String name,
     required List<LatLng> boundary,
     required bool alertOnEnter,
     required bool alertOnExit,
-  }) async => failure == null
-      ? Geofence(
-          id: 99,
-          name: name,
-          boundary: boundary,
-          alertOnEnter: alertOnEnter,
-          alertOnExit: alertOnExit,
-          active: true,
-        )
-      : throw failure!;
+  }) async {
+    await holdCreate?.future;
+    if (failure case final f?) throw f;
+    final created = Geofence(
+      id: 99 + items.length,
+      name: name,
+      boundary: boundary,
+      alertOnEnter: alertOnEnter,
+      alertOnExit: alertOnExit,
+      active: true,
+    );
+    items = [...items, created];
+    if (loseResponse) throw noConnection;
+    return created;
+  }
+
   @override
-  Future<Geofence> update(Geofence g) async => g;
+  Future<Geofence> update(Geofence g) async {
+    if (failure case final f?) throw f;
+    items = [for (final i in items) i.id == g.id ? g : i];
+    return g;
+  }
+
   @override
-  Future<void> deactivate(int id) async {}
+  Future<void> deactivate(int id) async {
+    if (failure case final f?) throw f;
+    items = [for (final i in items) i.id == id ? i.copyWith(active: false) : i];
+  }
+
+  @override
+  Stream<void> get onReconnected => reconnected.stream;
 }

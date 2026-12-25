@@ -47,7 +47,7 @@ Cuando el servidor responde 401 a una petición, el sistema SHALL renovar los to
 - **THEN** se informa el error y no se vuelve a renovar por esa petición
 
 ### Requirement: Una sola renovación a la vez
-El sistema MUST NOT enviar dos veces el mismo refresh token mientras hay una renovación en curso: el servidor cierra la sesión completa si recibe uno ya usado. Las peticiones HTTP y la conexión en vivo SHALL esperar la misma renovación.
+El sistema MUST NOT enviar dos veces el mismo refresh token mientras hay una renovación en curso: el servidor cierra la sesión completa si recibe uno usado hace más de 30 segundos. Las peticiones HTTP y la conexión en vivo SHALL esperar la misma renovación.
 
 #### Scenario: Varias peticiones rechazadas juntas
 - **WHEN** tres peticiones reciben 401 al mismo tiempo

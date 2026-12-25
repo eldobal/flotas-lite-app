@@ -19,6 +19,12 @@ class AlertsCubit extends ListCubit<Alert> {
   /// Las que llegaron en vivo durante una carga: la respuesta puede no traerlas.
   List<Alert> _arrivedWhileLoading = [];
 
+  bool _mayHaveMore = false;
+
+  /// Si la última carga trajo el máximo de pendientes: el servidor puede tener más.
+  /// No se deduce de la lista, que cambia al reconocer y con las que llegan en vivo.
+  bool get mayHaveMore => _mayHaveMore;
+
   static Future<List<Alert>> _loadAll(AlertRepository repository) async {
     final lists = await Future.wait([
       repository.list(onlyOpen: true),
@@ -38,11 +44,28 @@ class AlertsCubit extends ListCubit<Alert> {
   }
 
   @override
-  List<Alert> merge(List<Alert> loaded) => _byDate([..._arrivedWhileLoading, ...loaded]);
+  List<Alert> merge(List<Alert> loaded) {
+    _mayHaveMore = loaded.where((a) => a.isOpen).length >= maxOpenAlerts;
+    return _byDate([..._arrivedWhileLoading, ...loaded]);
+  }
 
   Future<void> acknowledge(int id) async {
     final updated = await _repository.acknowledge(id);
-    if (!isClosed) setItems([for (final a in state.items) a.id == id ? updated : a]);
+    setSaved([for (final a in state.items) a.id == id ? updated : a]);
+  }
+
+  /// Las pendientes que se pueden reconocer de una vez: las [maxOpenAlerts] más recientes.
+  List<int> get openIds =>
+      state.items.where((a) => a.isOpen).take(maxOpenAlerts).map((a) => a.id).toList();
+
+  /// Devuelve cuántas reconoció el servidor y vuelve a cargar, porque puede tener más pendientes.
+  Future<int> acknowledgeAll(List<int> ids) async {
+    final updated = {for (final a in await _repository.acknowledgeAll(ids)) a.id: a};
+    if (!isClosed) {
+      setItems([for (final a in state.items) updated[a.id] ?? a]);
+      unawaited(load()); // Si falla, el error queda en el estado: lo reconocido no se deshace.
+    }
+    return updated.length;
   }
 
   void _onAlert(Alert alert) {

@@ -41,6 +41,20 @@ class Vehicle with Equatable {
 
   bool get isSpeeding => (lastPosition?.speedKmh ?? 0) > speedLimitKmh;
 
+  /// El mapa muestra los activos que han informado alguna posición.
+  bool get isOnMap => active && lastPosition != null;
+
+  /// Cuánto puede pasar sin una posición antes de darlo por sin señal.
+  static const signalTimeout = Duration(minutes: 5);
+
+  /// Cuánto lleva sin señal en [now], o null si la tiene. Sin posiciones o desactivado no cuenta.
+  Duration? silenceAt(DateTime now) {
+    final position = lastPosition;
+    if (!active || position == null) return null;
+    final silence = now.difference(position.recordedAt);
+    return silence > signalTimeout ? silence : null;
+  }
+
   Vehicle copyWith({
     String? plate,
     String? name,

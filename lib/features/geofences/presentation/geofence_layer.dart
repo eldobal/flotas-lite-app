@@ -18,11 +18,11 @@ class GeofenceLayer extends StatelessWidget {
           Polygon(
             points: g.boundary,
             holePointsList: g.holes,
-            color: color.withValues(alpha: 0.2),
+            color: color.withValues(alpha: 0.14),
             borderColor: color,
             borderStrokeWidth: 2,
             label: g.name,
-            labelStyle: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w600),
+            labelStyle: const TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700),
           ),
       ],
     );

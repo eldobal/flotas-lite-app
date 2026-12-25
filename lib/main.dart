@@ -33,7 +33,7 @@ Future<void> main() async {
         RepositoryProvider<AuthRepository>(create: (_) => AuthRepositoryImpl(session)),
         RepositoryProvider<VehicleRepository>(create: (_) => VehicleRepositoryImpl(api, live)),
         RepositoryProvider<AlertRepository>(create: (_) => AlertRepositoryImpl(api, live)),
-        RepositoryProvider<GeofenceRepository>(create: (_) => GeofenceRepositoryImpl(api)),
+        RepositoryProvider<GeofenceRepository>(create: (_) => GeofenceRepositoryImpl(api, live)),
       ],
       child: FlotasApp(router: createRouter(session)),
     ),

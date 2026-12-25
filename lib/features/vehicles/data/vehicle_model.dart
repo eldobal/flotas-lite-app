@@ -17,6 +17,11 @@ abstract final class VehicleModel {
     },
   );
 
+  static VehicleWithKey withKeyFromJson(Map<String, dynamic> json) => (
+    vehicle: fromJson(json['vehicle'] as Map<String, dynamic>),
+    deviceKey: json['deviceKey'] as String,
+  );
+
   /// Sirve para la última posición, el historial y los mensajes en vivo: comparten los mismos campos.
   static VehiclePosition positionFromJson(Map<String, dynamic> json) => VehiclePosition(
     point: LatLng((json['lat'] as num).toDouble(), (json['lng'] as num).toDouble()),

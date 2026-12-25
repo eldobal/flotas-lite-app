@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-enum AlertType { geofenceEnter, geofenceExit, overspeed, unknown }
+enum AlertType { geofenceEnter, geofenceExit, overspeed, noSignal, unknown }
 
 class Alert with Equatable {
   const Alert({

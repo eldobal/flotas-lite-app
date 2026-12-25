@@ -49,7 +49,7 @@ class SessionManager extends ChangeNotifier {
   }
 
   /// Renueva los tokens. Quien llame mientras hay una renovación en curso espera esa misma:
-  /// dos renovaciones con el mismo token harían que el servidor cierre la sesión.
+  /// si el mismo token se usa otra vez pasados 30 segundos, el servidor cierra la sesión.
   Future<void> refresh() => _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
 
   /// Un token que sigue vigente al menos un minuto más.
@@ -80,6 +80,11 @@ class SessionManager extends ChangeNotifier {
     final wasLoggedIn = isLoggedIn;
     _tokens = tokens;
     if (wasLoggedIn != isLoggedIn) notifyListeners();
-    await (tokens == null ? _storage.clear() : _storage.write(tokens));
+    try {
+      await (tokens == null ? _storage.clear() : _storage.write(tokens));
+    } catch (e) {
+      // La sesión sigue en memoria: un fallo del teléfono no debe impedir usarla ni cerrarla en el servidor.
+      debugPrint('No se pudo guardar la sesión: ${e.runtimeType}');
+    }
   }
 }

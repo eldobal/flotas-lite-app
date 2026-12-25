@@ -76,7 +76,7 @@ Los comandos son de Claude Code. Para comprobar las specs a mano: `openspec vali
 
 ## Lo que conviene saber
 
-- **Sesión:** `SessionManager` es el único que renueva tokens. El backend cierra la sesión si un refresh token se usa dos veces, por eso HTTP y WebSocket comparten la misma renovación.
-- **Tiempo real:** `LiveClient` mantiene una conexión mientras la app está visible. Al reconectar se vuelven a pedir los vehículos, las alertas y el historial abierto, porque el servidor no reenvía lo perdido. Las geocercas no se recargan.
+- **Sesión:** `SessionManager` es el único que renueva tokens. El backend cierra la sesión si un refresh token se vuelve a usar pasados 30 segundos, por eso HTTP y WebSocket comparten la misma renovación.
+- **Tiempo real:** `LiveClient` mantiene una conexión mientras la app está visible. Al reconectar se vuelven a pedir los vehículos, las geocercas, las alertas y el historial abierto, porque el servidor no reenvía lo perdido.
 - **Swagger:** los campos que muestra para crear y editar geocercas son los de vehículos (`Create` y `Update` se llaman igual en los dos módulos). Los correctos están en `GeofenceRequests.java`.
 - **Mapas:** usa los servidores públicos de OpenStreetMap, que [no son para apps en producción](https://operations.osmfoundation.org/policies/tiles). Antes de publicar, contrata un proveedor y cambia la URL en `lib/core/widgets/app_map.dart`.
