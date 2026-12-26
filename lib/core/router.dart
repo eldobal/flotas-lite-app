@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/alerts/presentation/alerts_page.dart';
@@ -12,6 +14,7 @@ import '../features/vehicles/presentation/vehicle_detail_page.dart';
 import '../features/vehicles/presentation/vehicle_form_page.dart';
 import '../features/vehicles/presentation/vehicles_page.dart';
 import 'home_shell.dart';
+import 'session/access.dart';
 import 'session/session_manager.dart';
 
 GoRouter createRouter(SessionManager session, {DateTime Function() now = DateTime.now}) => GoRouter(
@@ -20,13 +23,18 @@ GoRouter createRouter(SessionManager session, {DateTime Function() now = DateTim
   redirect: (_, state) {
     final atLogin = state.matchedLocation == '/login';
     if (!session.isLoggedIn) return atLogin ? null : '/login';
-    return atLogin ? '/map' : null;
+    if (atLogin) return '/map';
+    final adminOnly =
+        state.matchedLocation.startsWith('/geofences') ||
+        state.matchedLocation == '/vehicles/new' ||
+        state.matchedLocation.endsWith('/edit');
+    return adminOnly && !session.access!.isAdmin ? '/map' : null;
   },
   routes: [
     GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
     // Todo lo que está aquí dentro comparte los datos de la sesión.
     ShellRoute(
-      builder: (_, _, child) => SessionScope(now: now, child: child),
+      builder: (_, _, child) => SessionScope(session: session, now: now, child: child),
       routes: [
         StatefulShellRoute.indexedStack(
           builder: (_, _, shell) => HomeShell(shell: shell),
@@ -38,7 +46,16 @@ GoRouter createRouter(SessionManager session, {DateTime Function() now = DateTim
               routes: [GoRoute(path: '/vehicles', builder: (_, _) => const VehiclesPage())],
             ),
             StatefulShellBranch(
-              routes: [GoRoute(path: '/geofences', builder: (_, _) => const GeofencesPage())],
+              routes: [
+                GoRoute(
+                  path: '/geofences',
+                  // La sección sigue montada al pasar a conductor: vacía, no pide las geocercas.
+                  builder: (_, _) => Builder(
+                    builder: (context) =>
+                        context.watch<Access>().isAdmin ? const GeofencesPage() : const SizedBox(),
+                  ),
+                ),
+              ],
             ),
             StatefulShellBranch(
               routes: [GoRoute(path: '/alerts', builder: (_, _) => const AlertsPage())],

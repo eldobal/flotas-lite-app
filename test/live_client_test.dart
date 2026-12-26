@@ -17,6 +17,14 @@ class StompServer {
       sockets.add(socket);
       socket.listen((data) {
         final frame = data as String;
+        if (frame.startsWith('SUBSCRIBE')) {
+          final topic = RegExp('destination:(.*)').firstMatch(frame)!.group(1)!;
+          subscriptions.add((sockets.indexOf(socket), topic));
+          if (forbidden.contains(topic)) {
+            socket.add('ERROR\nmessage:No tienes permiso\n\n\x00');
+            socket.close();
+          }
+        }
         if (RegExp('receipt:(.*)').firstMatch(frame) case final receipt?) {
           socket.add('RECEIPT\nreceipt-id:${receipt.group(1)}\n\n\x00');
         }
@@ -42,6 +50,10 @@ class StompServer {
   /// El token de cada intento de conexión.
   final tokens = <String?>[];
   bool Function(String? token) accepts = (_) => true;
+
+  /// Qué tema se pidió y en qué conexión, contando desde 0.
+  final subscriptions = <(int, String)>[];
+  final forbidden = <String>{};
 
   String get url => 'ws://localhost:${_http.port}';
 
@@ -133,6 +145,108 @@ void main() {
     backend.offlineOnRefresh = false;
     await connected();
     expect(live.offline.value, isFalse);
+  });
+
+  test('cada rol escucha solo sus temas', () async {
+    for (final (user, topics) in [
+      ({'role': 'ADMIN'}, ['/topic/fleet', '/topic/alerts']),
+      (
+        {'role': 'DRIVER', 'vehicleId': 7},
+        ['/topic/vehicles/7/positions', '/topic/vehicles/7/alerts'],
+      ),
+      ({'role': 'DRIVER', 'vehicleId': null}, <String>[]),
+    ]) {
+      backend.user = user;
+      server.subscriptions.clear();
+      await logIn();
+      live.start();
+      await connected();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(server.subscriptions.map((s) => s.$2), topics);
+      expect(live.offline.value, isFalse);
+      live.stop();
+    }
+  });
+
+  test('si el servidor cierra porque cambió el acceso, escucha el nuevo sin renovar', () async {
+    backend.user = {'role': 'DRIVER', 'vehicleId': null};
+    await logIn();
+    live.start();
+    await connected();
+
+    for (final (user, topics) in [
+      ({'role': 'DRIVER', 'vehicleId': 7}, ['vehicles/7/positions', 'vehicles/7/alerts']),
+      ({'role': 'DRIVER', 'vehicleId': 9}, ['vehicles/9/positions', 'vehicles/9/alerts']),
+      ({'role': 'ADMIN', 'vehicleId': null}, ['fleet', 'alerts']),
+    ]) {
+      server.subscriptions.clear();
+      backend.user = user;
+      await server.sockets.last.close(1008, 'acceso cambiado');
+      await connected();
+      await until(() => server.subscriptions.length == 2);
+      expect(server.subscriptions.map((s) => s.$2), topics.map((t) => '/topic/$t'));
+    }
+    expect(backend.refreshes, 0);
+    expect(server.tokens.toSet(), {'Bearer access-1'});
+  });
+
+  test('si no logra saber el acceso, avisa, no escucha y vuelve a preguntar', () async {
+    backend.meStatus.addAll([500, 0, 500]);
+    await logIn();
+    var sawOffline = false;
+    live.offline.addListener(() => sawOffline |= live.offline.value);
+    backend.user = {'role': 'DRIVER', 'vehicleId': 7};
+    live.start();
+    await until(() => backend.asked == 3);
+    expect(server.subscriptions, isEmpty);
+    await connected();
+    await until(() => server.subscriptions.length == 2);
+    expect(sawOffline, isTrue);
+    expect(live.offline.value, isFalse);
+    expect(backend.asked, 4);
+    expect(server.sockets, hasLength(1));
+  });
+
+  test('la respuesta de una conexión que ya se cortó no duplica suscripciones', () async {
+    backend.holdMe = Completer();
+    await logIn();
+    live.start();
+    await until(() => backend.asked == 1);
+    await server.sockets.last.close();
+    await until(() => backend.asked == 2);
+    backend.holdMe!.complete();
+    await connected();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(server.subscriptions, [(1, '/topic/fleet'), (1, '/topic/alerts')]);
+  });
+
+  test('cinco cortes seguidos no renuevan los tokens', () async {
+    await logIn(expiresIn: const Duration(minutes: 10));
+    live.start();
+    await connected();
+    for (var i = 0; i < 5; i++) {
+      await server.sockets.last.close();
+      await connected();
+    }
+    expect(backend.refreshes, 0);
+  });
+
+  test('un tema prohibido no renueva: vuelve a preguntar el acceso', () async {
+    server.forbidden.add('/topic/fleet');
+    await logIn();
+    live.start();
+    await until(() => backend.asked >= 3);
+    expect(backend.refreshes, 0);
+  });
+
+  test('una cuenta desactivada termina sin sesión', () async {
+    await logIn();
+    live.start();
+    await connected();
+    server.accepts = (_) => false;
+    backend.rejectRefresh = true;
+    await server.sockets.last.close(1008, 'acceso cambiado');
+    await until(() => !session.isLoggedIn);
   });
 
   test('al detenerla no vuelve a conectar', () async {

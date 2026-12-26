@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/session/access.dart';
 import '../../../core/submit_cubit.dart';
 import '../../../core/widgets/app_map.dart';
 import '../../../core/widgets/async_list.dart';
@@ -64,17 +65,19 @@ class _Detail extends StatelessWidget {
         body: const Center(child: Text('Vehículo no encontrado.')),
       );
     }
+    final isAdmin = context.watch<Access>().isAdmin;
     final history = context.watch<HistoryCubit>();
     final submitting = context.select<SubmitCubit, bool>((c) => c.state.submitting);
     return Scaffold(
       appBar: AppBar(
         title: VehiclePlate(vehicle.plate, size: 20),
         actions: [
-          IconButton(
-            tooltip: 'Editar',
-            icon: const Icon(Icons.edit),
-            onPressed: () => context.push('/vehicles/$id/edit'),
-          ),
+          if (isAdmin)
+            IconButton(
+              tooltip: 'Editar',
+              icon: const Icon(Icons.edit),
+              onPressed: () => context.push('/vehicles/$id/edit'),
+            ),
         ],
       ),
       body: Column(
@@ -103,10 +106,11 @@ class _Detail extends StatelessWidget {
                           label: const Text('Viajes'),
                           onPressed: () => context.push('/vehicles/$id/trips'),
                         ),
-                        OutlinedButton(
-                          onPressed: submitting ? null : () => _toggleActive(context, vehicle),
-                          child: Text(vehicle.active ? 'Desactivar' : 'Reactivar'),
-                        ),
+                        if (isAdmin)
+                          OutlinedButton(
+                            onPressed: submitting ? null : () => _toggleActive(context, vehicle),
+                            child: Text(vehicle.active ? 'Desactivar' : 'Reactivar'),
+                          ),
                       ],
                     ),
                   ],

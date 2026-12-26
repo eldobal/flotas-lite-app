@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
+import '../../../core/session/access.dart';
 import '../../../core/widgets/async_list.dart';
 import '../../auth/presentation/logout_button.dart';
 import '../domain/vehicle.dart';
@@ -10,26 +11,31 @@ import 'fleet_cubit.dart';
 import 'plate.dart';
 import 'speed_bar.dart';
 
+const noVehicleText = 'Aún no tienes un vehículo asignado. Pídeselo a tu administrador.';
+
 class VehiclesPage extends StatelessWidget {
   const VehiclesPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final fleet = context.watch<FleetCubit>();
+    final access = context.watch<Access>();
     return Scaffold(
       appBar: AppBar(title: const Text('Vehículos'), actions: const [LogoutButton()]),
-      floatingActionButton: FloatingActionButton(
-        // Sin Hero: cada pestaña tiene su botón y, al abrir otra pantalla, chocarían.
-        heroTag: null,
-        tooltip: 'Nuevo vehículo',
-        onPressed: () => context.push('/vehicles/new'),
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: !access.isAdmin
+          ? null
+          : FloatingActionButton(
+              // Sin Hero: cada pestaña tiene su botón y, al abrir otra pantalla, chocarían.
+              heroTag: null,
+              tooltip: 'Nuevo vehículo',
+              onPressed: () => context.push('/vehicles/new'),
+              child: const Icon(Icons.add),
+            ),
       body: AsyncList<Vehicle>(
         state: fleet.state,
         onRefresh: fleet.load,
         emptyIcon: Icons.local_shipping,
-        emptyText: 'Aún no hay vehículos.',
+        emptyText: access.lacksVehicle ? noVehicleText : 'Aún no hay vehículos.',
         itemBuilder: (_, v) => _VehicleCard(key: ValueKey(v.id), vehicle: v),
       ),
     );

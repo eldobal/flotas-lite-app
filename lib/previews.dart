@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/session/access.dart';
 import 'core/theme.dart';
 import 'features/alerts/domain/alert.dart';
 import 'features/alerts/domain/alert_repository.dart';
@@ -82,6 +83,33 @@ Widget geofenceEditorPreview() => Builder(
 @ScreenPreview('Alertas')
 Widget alertsPreview() => const AlertsPage();
 
+@ScreenPreview('Conductor: mapa')
+Widget driverMapPreview() => _driver(const MapPage());
+
+@ScreenPreview('Conductor: vehículos')
+Widget driverVehiclesPreview() => _driver(const VehiclesPage());
+
+@ScreenPreview('Conductor: detalle')
+Widget driverDetailPreview() => _driver(const VehicleDetailPage(id: 1));
+
+@ScreenPreview('Conductor: alertas')
+Widget driverAlertsPreview() => _driver(const AlertsPage());
+
+@ScreenPreview('Conductor sin vehículo: mapa')
+Widget noVehicleMapPreview() => _driver(const MapPage(), vehicleId: null);
+
+@ScreenPreview('Conductor sin vehículo: vehículos')
+Widget noVehicleListPreview() => _driver(const VehiclesPage(), vehicleId: null);
+
+/// La pantalla como la ve un conductor, con un vehículo como máximo.
+Widget _driver(Widget screen, {int? vehicleId = 1}) => RepositoryProvider.value(
+  value: Access.driver(vehicleId),
+  child: BlocProvider(
+    create: (_) => FleetCubit(_Vehicles(only: (id) => id == vehicleId), now: () => _date)..load(),
+    child: screen,
+  ),
+);
+
 /// Cada pantalla en un teléfono, en claro y en oscuro.
 final class ScreenPreview extends MultiPreview {
   const ScreenPreview(this.screen);
@@ -104,6 +132,7 @@ final class ScreenPreview extends MultiPreview {
 /// Lo que las pantallas esperan encontrar encima: repositorios, cubits cargados y la app.
 Widget previewApp(Widget child) => MultiRepositoryProvider(
   providers: [
+    RepositoryProvider.value(value: const Access.admin()),
     RepositoryProvider<AuthRepository>(create: (_) => _Auth()),
     RepositoryProvider<VehicleRepository>(create: (_) => _Vehicles()),
     RepositoryProvider<AlertRepository>(create: (_) => _Alerts()),
@@ -150,6 +179,11 @@ class _Auth implements AuthRepository {
 }
 
 class _Vehicles implements VehicleRepository {
+  _Vehicles({this.only = _all});
+
+  final bool Function(int id) only;
+  static bool _all(int _) => true;
+
   @override
   Future<List<Vehicle>> list() async => [
     Vehicle(
@@ -170,7 +204,7 @@ class _Vehicles implements VehicleRepository {
     ),
     const Vehicle(id: 3, plate: 'KLPR67', name: 'Camioneta', speedLimitKmh: 100, active: true),
     const Vehicle(id: 4, plate: 'STVW89', name: 'Grúa', speedLimitKmh: 50, active: false),
-  ];
+  ].where((v) => only(v.id)).toList();
   @override
   Future<List<VehiclePosition>> history(int id) async => [
     _position(-33.43, -70.65, speed: 96),

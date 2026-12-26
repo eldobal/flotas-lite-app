@@ -15,6 +15,12 @@ void main() {
     'geocercas': geofencesPreview,
     'editor de geocerca': geofenceEditorPreview,
     'alertas': alertsPreview,
+    'mapa del conductor': driverMapPreview,
+    'vehículos del conductor': driverVehiclesPreview,
+    'detalle del conductor': driverDetailPreview,
+    'alertas del conductor': driverAlertsPreview,
+    'mapa sin vehículo': noVehicleMapPreview,
+    'vehículos sin vehículo': noVehicleListPreview,
   };
 
   Future<void> pump(
