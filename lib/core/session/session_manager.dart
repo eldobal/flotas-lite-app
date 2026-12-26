@@ -1,9 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import 'access.dart';
 import 'token_storage.dart';
 
-/// Dueño de la sesión: guarda los tokens, los renueva y avisa cuando la sesión empieza o termina.
+/// Dueño de la sesión: guarda los tokens, los renueva y avisa cuando la sesión empieza,
+/// termina o cambia de rol o de vehículo.
 class SessionManager extends ChangeNotifier {
   /// [_dio] no debe llevar AuthInterceptor: estas llamadas no usan el access token.
   SessionManager(this._dio, this._storage);
@@ -14,8 +16,14 @@ class SessionManager extends ChangeNotifier {
   SessionTokens? _tokens;
   Future<void>? _refreshing;
 
+  /// Cuántas veces se inició sesión: distingue una sesión nueva de una renovada.
+  int _logins = 0;
+
   bool get isLoggedIn => _tokens != null;
   String? get accessToken => _tokens?.access;
+
+  /// El rol y el vehículo de quien inició sesión, o null si no hay sesión.
+  Access? get access => _tokens?.user;
 
   /// Recupera la sesión guardada al abrir la app.
   Future<void> restore() async {
@@ -33,6 +41,7 @@ class SessionManager extends ChangeNotifier {
       '/api/auth/login',
       data: {'email': email, 'password': password},
     );
+    _logins++;
     await _set(SessionTokens.fromApi(response.data!));
   }
 
@@ -59,6 +68,30 @@ class SessionManager extends ChangeNotifier {
     return _tokens?.access ?? (throw StateError('No hay sesión'));
   }
 
+  /// Pregunta al servidor el rol y el vehículo de este momento. Lanza si no logra saberlos.
+  Future<void> syncAccess() async {
+    final before = _tokens ?? (throw StateError('No hay sesión'));
+    final login = _logins;
+    final Response<Map<String, dynamic>> response;
+    try {
+      response = await _dio.get(
+        '/api/auth/me',
+        options: Options(headers: {'Authorization': 'Bearer ${before.access}'}),
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 401) rethrow;
+      // Si otra petición ya renovó, basta con preguntar de nuevo. Si no, la renovación trae el acceso.
+      return _tokens?.access == before.access ? refresh() : syncAccess();
+    }
+    final data = response.data!;
+    if (data['role'] is! String) throw const FormatException('Respuesta sin rol');
+    // Los de ahora, no los de antes: mientras viajaba la respuesta pudieron renovarse.
+    final now = _tokens;
+    if (now == null || login != _logins) throw StateError('La sesión cambió');
+    final user = Access.fromJson(data);
+    if (user != now.user) await _set(now.withUser(user));
+  }
+
   Future<void> _refresh() async {
     final before = _tokens;
     if (before == null) throw StateError('No hay sesión');
@@ -77,9 +110,9 @@ class SessionManager extends ChangeNotifier {
   }
 
   Future<void> _set(SessionTokens? tokens) async {
-    final wasLoggedIn = isLoggedIn;
+    final before = access;
     _tokens = tokens;
-    if (wasLoggedIn != isLoggedIn) notifyListeners();
+    if (before != access) notifyListeners();
     try {
       await (tokens == null ? _storage.clear() : _storage.write(tokens));
     } catch (e) {

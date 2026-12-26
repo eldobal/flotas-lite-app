@@ -18,7 +18,7 @@ El sistema SHALL mostrar en el mapa cada vehículo activo que tenga al menos una
 - **THEN** el marcador muestra un círculo en vez de la flecha
 
 #### Scenario: Nada que mostrar
-- **WHEN** ningún vehículo activo ha enviado su posición todavía
+- **WHEN** quien usa la app es administrador o tiene un vehículo asignado, y ningún vehículo activo ha enviado su posición todavía
 - **THEN** se muestra "Ningún vehículo activo ha enviado su posición todavía."
 
 #### Scenario: Vehículo sin señal
@@ -82,11 +82,15 @@ Al tocar un marcador, el sistema SHALL mostrar patente, nombre, velocidad con su
 - **THEN** se muestra "Sin señal desde hace 2 días" en lugar de la velocidad
 
 ### Requirement: Geocercas en el mapa
-El sistema SHALL dibujar en el mapa las geocercas activas con su nombre. Las desactivadas MUST NOT dibujarse.
+El sistema SHALL dibujar en el mapa del administrador las geocercas activas con su nombre. El conductor ve el mapa sin geocercas. Las desactivadas MUST NOT dibujarse.
 
 #### Scenario: Geocerca desactivada
 - **WHEN** se desactiva la geocerca "Zona prueba"
 - **THEN** deja de verse en el mapa
+
+#### Scenario: Mapa del conductor
+- **WHEN** un conductor abre el mapa y existe la geocerca activa "Bodega"
+- **THEN** ve su vehículo y no ve "Bodega" ni un error
 
 ### Requirement: Mapa base
 El sistema SHALL usar un mapa base claro, también con el tema oscuro, sin rotación y con la atribución "© OpenStreetMap contributors" visible.

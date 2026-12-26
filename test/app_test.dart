@@ -6,6 +6,7 @@ import 'package:flotas_lite_app/app.dart';
 import 'package:flotas_lite_app/core/live/live_client.dart';
 import 'package:flotas_lite_app/core/network/api_exception.dart';
 import 'package:flotas_lite_app/core/router.dart';
+import 'package:flotas_lite_app/core/session/access.dart';
 import 'package:flotas_lite_app/core/session/session_manager.dart';
 import 'package:flotas_lite_app/features/alerts/domain/alert.dart';
 import 'package:flotas_lite_app/features/alerts/domain/alert_repository.dart';
@@ -18,6 +19,7 @@ import 'package:flotas_lite_app/features/vehicles/presentation/speed_bar.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
@@ -29,6 +31,15 @@ class MockLive extends Mock implements LiveClient {}
 class FakeSession extends ChangeNotifier implements SessionManager {
   @override
   bool isLoggedIn = false;
+
+  Access _access = const Access.admin();
+
+  @override
+  Access? get access => isLoggedIn ? _access : null;
+  set access(Access? value) {
+    _access = value!;
+    notifyListeners();
+  }
 
   void set({required bool loggedIn}) {
     isLoggedIn = loggedIn;
@@ -642,6 +653,194 @@ void main() {
     expect(alerts.acknowledged.single, hasLength(500));
     expect(notice, findsNothing);
     expect(find.text('Alerta 200'), findsOneWidget);
+  });
+
+  group('conductor', () {
+    const noVehicle = 'Aún no tienes un vehículo asignado. Pídeselo a tu administrador.';
+
+    void enter(Access access) {
+      session
+        ..isLoggedIn = true
+        ..access = access;
+    }
+
+    /// Lo que el servidor le entrega a un conductor con ese vehículo.
+    void assign(int id, String plate) {
+      vehicles.onList = () async => [vehicle(id, plate, position: positionAt(0))];
+    }
+
+    testWidgets('ve tres secciones y ninguna acción de administrador', (tester) async {
+      enter(const Access.driver(1));
+      await pumpApp(tester);
+      expect(find.text('Geocercas'), findsNothing);
+      expect(find.byType(Badge), findsOneWidget);
+      expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
+
+      await tester.tap(find.text('Alertas'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Alertas'), findsOneWidget);
+      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 2);
+      expect(find.text('Pendiente'), findsNWidgets(2));
+      expect(find.text('Reconocer'), findsNothing);
+      expect(find.text('Reconocer todas'), findsNothing);
+
+      await tester.tap(find.text('Alerta 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Viajes'), findsOneWidget);
+      expect(find.byTooltip('Editar'), findsNothing);
+      expect(find.text('Desactivar'), findsNothing);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Vehículos'));
+      await tester.pumpAndSettle();
+      expect(find.text('AAAA11'), findsOneWidget);
+      expect(find.byTooltip('Nuevo vehículo'), findsNothing);
+
+      geofences.reconnected.add(null);
+      await tester.pumpAndSettle();
+      expect(geofences.listed, 0);
+    });
+
+    testWidgets('las rutas de administrador lo llevan al mapa', (tester) async {
+      enter(const Access.driver(1));
+      await pumpApp(tester);
+      final router = GoRouter.of(tester.element(find.byType(NavigationBar)));
+      for (final path in [
+        '/vehicles/new',
+        '/vehicles/1/edit',
+        '/geofences',
+        '/geofences/new',
+        '/geofences/1/edit',
+      ]) {
+        router.go('/vehicles');
+        await tester.pumpAndSettle();
+        router.go(path);
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, '/map', reason: path);
+      }
+      expect(geofences.listed, 0);
+    });
+
+    testWidgets('sin vehículo se le explica, salvo que falle la carga', (tester) async {
+      vehicles.onList = () async => [];
+      enter(const Access.driver(null));
+      await pumpApp(tester);
+      expect(find.text(noVehicle), findsOneWidget);
+      await tester.tap(find.text('Vehículos'));
+      await tester.pumpAndSettle();
+      expect(find.text(noVehicle), findsOneWidget);
+
+      vehicles.onList = () async => throw noConnection;
+      await tester.tap(find.text('Actualizar'));
+      await tester.pumpAndSettle();
+      expect(find.text(noVehicle), findsNothing);
+      expect(find.text(noConnection.message), findsOneWidget);
+    });
+
+    testWidgets('al asignarle el primer vehículo, lo ve sin tocar nada', (tester) async {
+      vehicles.onList = () async => [];
+      enter(const Access.driver(null));
+      await pumpApp(tester);
+      assign(1, 'AAAA11');
+      session.access = const Access.driver(1);
+      await tester.pumpAndSettle();
+      expect(find.text('AAAA11'), findsOneWidget);
+      expect(find.text(noVehicle), findsNothing);
+      // La conexión en vivo no se reinicia.
+      verify(() => live.start()).called(1);
+      verifyNever(() => live.stop());
+    });
+
+    for (final fails in [false, true]) {
+      testWidgets('otro vehículo cierra el detalle del anterior (falla la carga: $fails)', (
+        tester,
+      ) async {
+        assign(1, 'AAAA11');
+        enter(const Access.driver(1));
+        await pumpApp(tester);
+        await tester.tap(find.text('Vehículos'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('AAAA11'));
+        await tester.pumpAndSettle();
+        expect(find.text('Viajes'), findsOneWidget);
+
+        assign(2, 'BBBB22');
+        if (fails) vehicles.onList = () async => throw noConnection;
+        session.access = const Access.driver(2);
+        await tester.pumpAndSettle();
+        expect(find.byType(NavigationBar), findsOneWidget);
+        expect(find.text('AAAA11'), findsNothing);
+        expect(find.text('BBBB22'), fails ? findsNothing : findsOneWidget);
+        if (fails) expect(find.text(noConnection.message), findsOneWidget);
+
+        await tester.tap(find.text('Vehículos'));
+        await tester.pumpAndSettle();
+        expect(find.text('AAAA11'), findsNothing);
+      });
+    }
+
+    testWidgets('otro vehículo cierra el resumen abierto en el mapa', (tester) async {
+      assign(1, 'AAAA11');
+      enter(const Access.driver(1));
+      await pumpApp(tester);
+      await tester.tap(find.text('AAAA11'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ver detalle'), findsOneWidget);
+
+      assign(2, 'BBBB22');
+      session.access = const Access.driver(2);
+      await tester.pumpAndSettle();
+      expect(find.text('Ver detalle'), findsNothing);
+      expect(find.text('BBBB22'), findsOneWidget);
+    });
+
+    testWidgets('de administrador a conductor y de vuelta', (tester) async {
+      assign(1, 'AAAA11');
+      session.isLoggedIn = true;
+      await pumpApp(tester);
+      await tester.tap(find.text('Geocercas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      final map = tester.getCenter(find.byType(FlutterMap));
+      await tester.tapAt(map);
+      // El mapa espera un posible doble toque.
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      final before = geofences.listed;
+
+      session.access = const Access.driver(1);
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar el dibujo'), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Geocercas'), findsNothing);
+      expect(find.text('AAAA11'), findsOneWidget);
+      geofences.reconnected.add(null);
+      await tester.pumpAndSettle();
+      expect(geofences.listed, before);
+
+      session.access = const Access.admin();
+      await tester.pumpAndSettle();
+      expect(geofences.listed, before + 1);
+      await tester.tap(find.text('Geocercas'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Geocercas'), findsOneWidget);
+    });
+
+    testWidgets('renovar o reconectar con el mismo acceso conserva el formulario', (tester) async {
+      session.isLoggedIn = true;
+      await pumpApp(tester);
+      await tester.tap(find.text('Vehículos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Nuevo vehículo'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(1), 'Furgón');
+      session.access = const Access.admin();
+      vehicles.reconnected.add(null);
+      await tester.pumpAndSettle();
+      expect(find.text('Furgón'), findsOneWidget);
+    });
   });
 
   group('editor de geocercas', () {
