@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
 import '../../../core/list_cubit.dart';
+import '../../../core/session/access.dart';
 import '../../../core/submit_cubit.dart';
 import '../../../core/widgets/async_list.dart';
 import '../../../core/widgets/form_widgets.dart';
@@ -26,6 +27,7 @@ class _AlertsPageState extends State<AlertsPage> {
   @override
   Widget build(BuildContext context) {
     final cubit = context.watch<AlertsCubit>();
+    final isAdmin = context.watch<Access>().isAdmin;
     final state = cubit.state;
     final open = state.items.where((a) => a.isOpen).toList();
     // Fuera del botón, que desaparece al cambiar a "Todas": el error se avisa igual.
@@ -56,7 +58,7 @@ class _AlertsPageState extends State<AlertsPage> {
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ),
-              if (_onlyOpen && open.length > 1) const _AcknowledgeAllButton(),
+              if (isAdmin && _onlyOpen && open.length > 1) const _AcknowledgeAllButton(),
               Expanded(
                 child: AsyncList<Alert>(
                   state: _onlyOpen
@@ -153,7 +155,9 @@ class _AlertTile extends StatelessWidget {
             subtitle: Row(
               children: [
                 Expanded(child: Text(formatDateTime(context, alert.createdAt))),
-                if (alert.isOpen)
+                if (alert.isOpen && !context.watch<Access>().isAdmin)
+                  const Padding(padding: EdgeInsets.all(12), child: Text('Pendiente'))
+                else if (alert.isOpen)
                   BlocBuilder<SubmitCubit, SubmitState>(
                     builder: (context, submit) => TextButton(
                       onPressed: submit.submitting

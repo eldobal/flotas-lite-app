@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
 import '../../../core/list_cubit.dart';
+import '../../../core/session/access.dart';
 import '../../../core/widgets/app_map.dart';
 import '../../../core/widgets/async_list.dart';
 import '../../auth/presentation/logout_button.dart';
+import '../../geofences/domain/geofence.dart';
 import '../../geofences/presentation/geofence_layer.dart';
 import '../../geofences/presentation/geofences_cubit.dart';
 import '../domain/fleet_summary.dart';
@@ -17,6 +19,7 @@ import '../domain/vehicle.dart';
 import 'fleet_cubit.dart';
 import 'vehicle_marker.dart';
 import 'vehicle_summary.dart';
+import 'vehicles_page.dart';
 
 class MapPage extends StatefulWidget {
   const MapPage({super.key});
@@ -113,7 +116,11 @@ class _MapPageState extends State<MapPage> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final fleet = context.watch<FleetCubit>().state;
-    final geofences = context.watch<GeofencesCubit>().state.items;
+    final access = context.watch<Access>();
+    // Leer las geocercas las pide al servidor, que a un conductor le responde 403.
+    final geofences = access.isAdmin
+        ? context.watch<GeofencesCubit>().state.items
+        : const <Geofence>[];
     final visible = _visible(fleet);
     return Scaffold(
       floatingActionButton: visible.isEmpty
@@ -135,6 +142,12 @@ class _MapPageState extends State<MapPage> with SingleTickerProviderStateMixin {
           BlocListener<FleetCubit, ListState<Vehicle>>(
             listenWhen: (before, now) => _selectedPoint(before) != _selectedPoint(now),
             listener: (_, _) => _follow(),
+          ),
+          // A un conductor le pueden cambiar el vehículo con el resumen abierto.
+          BlocListener<FleetCubit, ListState<Vehicle>>(
+            listenWhen: (_, now) =>
+                _selected != null && !now.loading && now.items.every((v) => v.id != _selected),
+            listener: (context, _) => Navigator.of(context).popUntil((route) => route.isFirst),
           ),
         ],
         // El mapa es claro también en modo oscuro: los íconos de la barra de estado van oscuros.
@@ -176,11 +189,15 @@ class _MapPageState extends State<MapPage> with SingleTickerProviderStateMixin {
                           borderRadius: BorderRadius.circular(3),
                         ),
                       if (!fleet.loading && fleet.error == null && visible.isEmpty)
-                        const Card(
+                        Card(
                           elevation: 3,
                           child: Padding(
-                            padding: EdgeInsets.all(16),
-                            child: Text('Ningún vehículo activo ha enviado su posición todavía.'),
+                            padding: const EdgeInsets.all(16),
+                            child: Text(
+                              access.lacksVehicle
+                                  ? noVehicleText
+                                  : 'Ningún vehículo activo ha enviado su posición todavía.',
+                            ),
                           ),
                         ),
                     ],

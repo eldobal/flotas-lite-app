@@ -120,6 +120,9 @@ class FakeGeofences implements GeofenceRepository {
   final reconnected = StreamController<void>.broadcast(sync: true);
   List<Geofence> items = [];
 
+  /// Cuántas veces se pidió la lista.
+  int listed = 0;
+
   /// Falla toda petición, sin llegar al servidor.
   ApiException? failure;
 
@@ -128,7 +131,11 @@ class FakeGeofences implements GeofenceRepository {
   Completer<void>? holdCreate;
 
   @override
-  Future<List<Geofence>> list() async => failure == null ? [...items] : throw failure!;
+  Future<List<Geofence>> list() async {
+    listed++;
+    return failure == null ? [...items] : throw failure!;
+  }
+
   @override
   Future<Geofence> create({
     required String name,

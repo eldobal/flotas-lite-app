@@ -4,8 +4,10 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flotas_lite_app/core/network/auth_interceptor.dart';
+import 'package:flotas_lite_app/core/session/access.dart';
 import 'package:flotas_lite_app/core/session/session_manager.dart';
 import 'package:flotas_lite_app/core/session/token_storage.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class MemoryStorage implements TokenStorage {
@@ -30,6 +32,14 @@ class FakeBackend implements HttpClientAdapter {
   bool rejectAlways = false;
   Completer<void>? holdRefresh;
 
+  /// Lo que responde el servidor sobre el rol y el vehículo.
+  Map<String, Object?> user = {'role': 'ADMIN', 'vehicleId': null};
+  int asked = 0;
+
+  /// El estado de cada respuesta de /me, en orden. Sin red es 0; al acabarse, 200.
+  final meStatus = <int>[];
+  Completer<void>? holdMe;
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -40,6 +50,27 @@ class FakeBackend implements HttpClientAdapter {
     if (options.path == '/api/auth/logout') {
       logouts++;
       return _json(204, null);
+    }
+    if (options.path == '/api/auth/login') {
+      return _json(200, {
+        'accessToken': 'access-$generation',
+        'refreshToken': 'refresh-$generation',
+        'expiresInSeconds': 3600,
+        ...user,
+      });
+    }
+    if (options.path == '/api/auth/me') {
+      asked++;
+      final answer = user;
+      final status = meStatus.isEmpty ? 200 : meStatus.removeAt(0);
+      await holdMe?.future;
+      if (status == 0) {
+        throw DioException.connectionError(requestOptions: options, reason: 'sin red');
+      }
+      if (status != 200) return _json(status, {'detail': 'no'});
+      return options.headers['Authorization'] == 'Bearer access-$generation'
+          ? _json(200, answer)
+          : _json(401, {'detail': 'no'});
     }
     if (options.path == '/api/auth/refresh') {
       refreshes++;
@@ -54,8 +85,10 @@ class FakeBackend implements HttpClientAdapter {
         'accessToken': 'access-$generation',
         'refreshToken': 'refresh-$generation',
         'expiresInSeconds': 3600,
+        ...user,
       });
     }
+    if (options.path == '/api/geofences') return _json(403, {'detail': 'No tienes permiso'});
     final valid = options.headers['Authorization'] == 'Bearer access-$generation';
     return valid && !rejectAlways ? _json(200, {'ok': true}) : _json(401, {'detail': 'no'});
   }
@@ -164,5 +197,134 @@ void main() {
     );
     await session.restore();
     expect(await session.freshToken(), 'access-2');
+  });
+
+  test('un 403 no renueva', () async {
+    await session.refresh();
+    await expectLater(api.get<void>('/api/geofences'), throwsA(isA<DioException>()));
+    expect(backend.refreshes, 1);
+  });
+
+  group('rol y vehículo', () {
+    const driver = {'role': 'DRIVER', 'vehicleId': 7};
+    late int notified;
+
+    setUp(() {
+      notified = 0;
+      session.addListener(() => notified++);
+    });
+
+    test('llegan con el login y con la renovación, y se guardan', () async {
+      await session.logout();
+      backend.user = driver;
+      await session.login('ana@flotas.dev', 'clave');
+      expect(session.access, const Access.driver(7));
+      expect(storage.saved!.user, const Access.driver(7));
+
+      notified = 0;
+      await session.refresh();
+      expect(notified, 0);
+      backend.user = {'role': 'DRIVER', 'vehicleId': 9};
+      await session.refresh();
+      expect(session.access, const Access.driver(9));
+      expect(notified, 1);
+    });
+
+    test('un rol desconocido tiene los permisos de un conductor', () {
+      expect(Access.fromJson(const {'role': 'SUPERVISOR'}), const Access.driver(null));
+    });
+
+    test('se recuperan al abrir la app; sin rol guardado es administrador', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const old = '{"access":"a","refresh":"r","expiresAt":"2026-12-24T10:00:00.000"}';
+      FlutterSecureStorage.setMockInitialValues({'session': old});
+      const real = TokenStorage();
+      final read = (await real.read())!;
+      expect(read.user, const Access.admin());
+      await real.write(read.withUser(const Access.driver(7)));
+      expect((await real.read())!.user, const Access.driver(7));
+      await real.write(read.withUser(const Access.driver(null)));
+      expect((await real.read())!.user, const Access.driver(null));
+    });
+
+    test('syncAccess avisa solo si cambió', () async {
+      await session.refresh();
+      await session.syncAccess();
+      expect(notified, 0);
+      backend.user = driver;
+      await session.syncAccess();
+      expect(session.access, const Access.driver(7));
+      expect(storage.saved!.user, const Access.driver(7));
+      expect(notified, 1);
+    });
+
+    test('syncAccess con el token rechazado renueva una sola vez', () async {
+      backend.user = driver;
+      await session.syncAccess();
+      expect(session.access, const Access.driver(7));
+      expect(backend.refreshes, 1);
+    });
+
+    test('syncAccess falla ante un error del servidor, sin renovar', () async {
+      await session.refresh();
+      backend.meStatus.add(500);
+      await expectLater(session.syncAccess(), throwsA(isA<DioException>()));
+      expect(backend.refreshes, 1);
+      expect(session.isLoggedIn, isTrue);
+    });
+
+    test('una renovación durante syncAccess conserva los tokens nuevos', () async {
+      await session.refresh();
+      backend
+        ..holdMe = Completer()
+        ..user = driver;
+      final syncing = session.syncAccess();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // La renovación no trae el cambio: solo lo sabe la respuesta pendiente.
+      backend.user = {'role': 'ADMIN', 'vehicleId': null};
+      await session.refresh();
+      // El servidor ya había aceptado el token anterior.
+      backend.generation = 2;
+      backend.holdMe!.complete();
+      await syncing;
+      expect(storage.saved!.refresh, 'refresh-3');
+      expect(session.access, const Access.driver(7));
+    });
+
+    test('un cambio de acceso durante una renovación no descarta su resultado', () async {
+      await session.refresh();
+      for (final rejected in [false, true]) {
+        backend
+          ..user = {'role': 'DRIVER', 'vehicleId': rejected ? 9 : 7}
+          ..rejectRefresh = rejected
+          ..holdRefresh = Completer();
+        final refreshing = session.refresh().then((_) => true, onError: (_) => false);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        // El token anterior sigue vigente mientras viaja la renovación.
+        await session.syncAccess();
+        backend.holdRefresh!.complete();
+        expect(await refreshing, !rejected);
+        expect(storage.saved?.refresh, rejected ? isNull : 'refresh-3');
+        expect(session.isLoggedIn, !rejected);
+      }
+    });
+
+    test('cerrar sesión o entrar con otra cuenta descarta la respuesta pendiente', () async {
+      await session.refresh();
+      for (final again in [false, true]) {
+        if (!session.isLoggedIn) await session.login('demo@flotas.dev', 'clave');
+        backend
+          ..holdMe = Completer()
+          ..user = driver;
+        final syncing = expectLater(session.syncAccess(), throwsStateError);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await session.logout();
+        backend.user = {'role': 'ADMIN', 'vehicleId': null};
+        if (again) await session.login('demo@flotas.dev', 'clave');
+        backend.holdMe!.complete();
+        await syncing;
+        expect(session.access, again ? const Access.admin() : isNull);
+      }
+    });
   });
 }

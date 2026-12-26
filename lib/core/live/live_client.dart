@@ -39,8 +39,42 @@ class LiveClient {
     // El paquete lee este mapa en cada conexión, así que basta con actualizarlo.
     final headers = <String, String>{};
     var rejected = false;
+    var connected = false;
+    // Cambia en cada conexión y en cada corte: el cliente es el mismo en todos los reintentos.
+    var connection = 0;
     late final StompClient client;
     bool stale() => !identical(_client, client);
+
+    // Se pregunta el acceso ya conectados: si cambia después, el servidor cierra y todo empieza de nuevo.
+    Future<void> listen(int id) async {
+      bool current() => !stale() && id == connection;
+      while (current()) {
+        try {
+          await _session.syncAccess();
+        } catch (e) {
+          debugPrint('Tiempo real sin saber el acceso: ${e.runtimeType}');
+          if (!current()) return;
+          _offline.value = true;
+          await Future<void>.delayed(_reconnectDelay);
+          continue;
+        }
+        final access = _session.access;
+        if (!current() || access == null) return;
+        final (positions, alerts) = access.isAdmin
+            ? ('/topic/fleet', '/topic/alerts')
+            : (
+                '/topic/vehicles/${access.vehicleId}/positions',
+                '/topic/vehicles/${access.vehicleId}/alerts',
+              );
+        if (!access.lacksVehicle) {
+          client.subscribe(destination: positions, callback: (f) => _emit(_positions, f));
+          client.subscribe(destination: alerts, callback: (f) => _emit(_alerts, f));
+        }
+        _offline.value = false;
+        _connected.add(null);
+        return;
+      }
+    }
 
     client = StompClient(
       config: StompConfig(
@@ -62,14 +96,15 @@ class LiveClient {
         },
         onConnect: (_) {
           if (stale()) return;
-          client.subscribe(destination: '/topic/fleet', callback: (f) => _emit(_positions, f));
-          client.subscribe(destination: '/topic/alerts', callback: (f) => _emit(_alerts, f));
-          _offline.value = false;
-          _connected.add(null);
+          connected = true;
+          unawaited(listen(++connection));
         },
         // El servidor puede rechazar un token que aún no vence, por ejemplo si cambió su clave.
-        onStompError: (_) => rejected = true,
+        // Ya conectados, un error es de permisos: renovar no lo arregla.
+        onStompError: (_) => rejected = !connected,
         onWebSocketDone: () {
+          connected = false;
+          connection++;
           if (!stale()) _offline.value = true;
         },
       ),
