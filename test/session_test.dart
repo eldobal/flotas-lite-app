@@ -291,6 +291,24 @@ void main() {
       expect(session.access, const Access.driver(7));
     });
 
+    test('un cambio de acceso durante una renovación no descarta su resultado', () async {
+      await session.refresh();
+      for (final rejected in [false, true]) {
+        backend
+          ..user = {'role': 'DRIVER', 'vehicleId': rejected ? 9 : 7}
+          ..rejectRefresh = rejected
+          ..holdRefresh = Completer();
+        final refreshing = session.refresh().then((_) => true, onError: (_) => false);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        // El token anterior sigue vigente mientras viaja la renovación.
+        await session.syncAccess();
+        backend.holdRefresh!.complete();
+        expect(await refreshing, !rejected);
+        expect(storage.saved?.refresh, rejected ? isNull : 'refresh-3');
+        expect(session.isLoggedIn, !rejected);
+      }
+    });
+
     test('cerrar sesión o entrar con otra cuenta descarta la respuesta pendiente', () async {
       await session.refresh();
       for (final again in [false, true]) {

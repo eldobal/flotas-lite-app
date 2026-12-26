@@ -100,11 +100,12 @@ class SessionManager extends ChangeNotifier {
         '/api/auth/refresh',
         data: {'refreshToken': before.refresh},
       );
-      // Si se cerró la sesión mientras tanto, no hay que revivirla.
-      if (identical(_tokens, before)) await _set(SessionTokens.fromApi(response.data!));
+      // Si se cerró la sesión mientras tanto, no hay que revivirla. Se compara el token y no el
+      // objeto: syncAccess lo reemplaza al cambiar el acceso.
+      if (_tokens?.refresh == before.refresh) await _set(SessionTokens.fromApi(response.data!));
     } on DioException catch (e) {
       // Solo un 401 significa que la sesión terminó. Sin conexión se conserva.
-      if (e.response?.statusCode == 401 && identical(_tokens, before)) await _set(null);
+      if (e.response?.statusCode == 401 && _tokens?.refresh == before.refresh) await _set(null);
       rethrow;
     }
   }

@@ -53,6 +53,8 @@ class _SessionScopeState extends State<SessionScope> {
     final access = widget.session.access;
     if (access == null || access == _access) return;
     setState(() => _access = access);
+    // Los diálogos están en el navegador raíz, que go no toca.
+    Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
     // El redirect no alcanza a lo abierto con push: podría ser de otro vehículo o solo de administrador.
     context.go('/map');
   }

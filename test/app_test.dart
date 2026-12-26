@@ -795,6 +795,23 @@ void main() {
       expect(find.text('BBBB22'), findsOneWidget);
     });
 
+    testWidgets('al dejar de ser administrador se cierra el diálogo abierto', (tester) async {
+      session.isLoggedIn = true;
+      await pumpApp(tester);
+      await tester.tap(find.text('Vehículos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('AAAA11'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Desactivar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      session.access = const Access.driver(1);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
     testWidgets('de administrador a conductor y de vuelta', (tester) async {
       assign(1, 'AAAA11');
       session.isLoggedIn = true;
