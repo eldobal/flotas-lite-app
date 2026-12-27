@@ -96,7 +96,8 @@ class HomeShell extends StatelessWidget {
     final isAdmin = context.watch<Access>().isAdmin;
     // Un conductor no puede reconocerlas: su contador nunca bajaría.
     final open = context.select<AlertsCubit, int>(
-      (c) => isAdmin ? c.state.items.where((a) => a.isOpen).length : 0,
+      // Con 100 ya se muestra "99+": no hace falta contar más ni rehacer la barra.
+      (c) => isAdmin ? c.state.items.where((a) => a.isOpen).take(100).length : 0,
     );
     // La rama del router de cada destino visible.
     final branches = isAdmin ? const [0, 1, 2, 3] : const [0, 1, 3];

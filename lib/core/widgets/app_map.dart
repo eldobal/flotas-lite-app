@@ -32,7 +32,7 @@ const _handMoves = {
 const _santiago = LatLng(-33.45, -70.65);
 
 /// Mapa base de OpenStreetMap. Encuadra [fit] al abrirse; sin puntos, muestra Santiago.
-class AppMap extends StatelessWidget {
+class AppMap extends StatefulWidget {
   const AppMap({
     super.key,
     this.controller,
@@ -51,33 +51,43 @@ class AppMap extends StatelessWidget {
   final List<Widget> children;
 
   @override
+  State<AppMap> createState() => _AppMapState();
+}
+
+class _AppMapState extends State<AppMap> {
+  /// Una sola vez por mapa: cada TileLayer abre su propio cliente HTTP y solo cierra el último.
+  // shortcut: servidores públicos de OSM, solo para desarrollo; en producción, contratar un proveedor.
+  late final Widget _tiles = ColorFiltered(
+    colorFilter: _soften,
+    child: TileLayer(
+      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      userAgentPackageName: 'cl.baldovinos.flotas',
+    ),
+  );
+
+  @override
   Widget build(BuildContext context) => FlutterMap(
-    mapController: controller,
+    mapController: widget.controller,
     options: MapOptions(
       initialCenter: _santiago,
       initialZoom: 12,
       minZoom: 3,
       maxZoom: 19,
-      initialCameraFit: fit.isEmpty ? null : fitTo(fit),
+      initialCameraFit: widget.fit.isEmpty ? null : fitTo(widget.fit),
       // Sin rotación: el rumbo de los marcadores se lee siempre con el norte arriba.
       interactionOptions: const InteractionOptions(
         flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
       ),
-      onTap: onTap == null ? null : (_, point) => onTap!(point),
+      onTap: widget.onTap == null ? null : (_, point) => widget.onTap!(point),
       onMapEvent: (event) {
-        if (event is MapEventWithMove && _handMoves.contains(event.source)) onGesture?.call();
+        if (event is MapEventWithMove && _handMoves.contains(event.source)) {
+          widget.onGesture?.call();
+        }
       },
     ),
     children: [
-      // shortcut: servidores públicos de OSM, solo para desarrollo; en producción, contratar un proveedor.
-      ColorFiltered(
-        colorFilter: _soften,
-        child: TileLayer(
-          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'cl.baldovinos.flotas',
-        ),
-      ),
-      ...children,
+      _tiles,
+      ...widget.children,
       SimpleAttributionLayer.singleLink(
         text: '© OpenStreetMap contributors',
         alignment: Alignment.bottomLeft,

@@ -46,6 +46,7 @@ class AlertsCubit extends ListCubit<Alert> {
   @override
   List<Alert> merge(List<Alert> loaded) {
     _mayHaveMore = loaded.where((a) => a.isOpen).length >= maxOpenAlerts;
+    if (_arrivedWhileLoading.isEmpty) return loaded; // Ya viene en orden de _loadAll.
     return _byDate([..._arrivedWhileLoading, ...loaded]);
   }
 
@@ -70,7 +71,10 @@ class AlertsCubit extends ListCubit<Alert> {
 
   void _onAlert(Alert alert) {
     if (state.loading) _arrivedWhileLoading.add(alert);
-    setItems(_byDate([alert, ...state.items]));
+    final newest = state.items.firstOrNull;
+    final items = [alert, ...state.items];
+    // Casi siempre es la más nueva y ya queda en su lugar.
+    setItems(newest == null || alert.id > newest.id ? items : _byDate(items));
   }
 
   @override

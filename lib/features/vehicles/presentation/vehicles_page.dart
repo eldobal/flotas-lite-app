@@ -3,8 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
+import '../../../core/list_cubit.dart';
 import '../../../core/session/access.dart';
 import '../../../core/widgets/async_list.dart';
+import '../../../core/widgets/visible_builder.dart';
 import '../../auth/presentation/logout_button.dart';
 import '../domain/vehicle.dart';
 import 'fleet_cubit.dart';
@@ -18,7 +20,6 @@ class VehiclesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fleet = context.watch<FleetCubit>();
     final access = context.watch<Access>();
     return Scaffold(
       appBar: AppBar(title: const Text('Vehículos'), actions: const [LogoutButton()]),
@@ -31,12 +32,15 @@ class VehiclesPage extends StatelessWidget {
               onPressed: () => context.push('/vehicles/new'),
               child: const Icon(Icons.add),
             ),
-      body: AsyncList<Vehicle>(
-        state: fleet.state,
-        onRefresh: fleet.load,
-        emptyIcon: Icons.local_shipping,
-        emptyText: access.lacksVehicle ? noVehicleText : 'Aún no hay vehículos.',
-        itemBuilder: (_, v) => _VehicleCard(key: ValueKey(v.id), vehicle: v),
+      body: VisibleBuilder<FleetCubit, ListState<Vehicle>>(
+        builder: (context, fleet) => AsyncList<Vehicle>(
+          state: fleet,
+          onRefresh: context.read<FleetCubit>().load,
+          emptyIcon: Icons.local_shipping,
+          emptyText: access.lacksVehicle ? noVehicleText : 'Aún no hay vehículos.',
+          idOf: (v) => v.id,
+          itemBuilder: (_, v) => _VehicleCard(key: ValueKey(v.id), vehicle: v),
+        ),
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../../../core/submit_cubit.dart';
 import '../../../core/widgets/async_list.dart';
 import '../../../core/widgets/form_widgets.dart';
 import '../../../core/widgets/icon_disc.dart';
+import '../../../core/widgets/visible_builder.dart';
 import '../../auth/presentation/logout_button.dart';
 import '../domain/alert.dart';
 import '../domain/alert_repository.dart';
@@ -26,51 +27,55 @@ class _AlertsPageState extends State<AlertsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cubit = context.watch<AlertsCubit>();
     final isAdmin = context.watch<Access>().isAdmin;
-    final state = cubit.state;
-    final open = state.items.where((a) => a.isOpen).toList();
     // Fuera del botón, que desaparece al cambiar a "Todas": el error se avisa igual.
     return BlocProvider(
       create: (_) => SubmitCubit(),
       child: SubmitErrorListener(
         child: Scaffold(
           appBar: AppBar(title: const Text('Alertas'), actions: const [LogoutButton()]),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                child: SegmentedButton<bool>(
-                  expandedInsets: EdgeInsets.zero,
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('Pendientes')),
-                    ButtonSegment(value: false, label: Text('Todas')),
-                  ],
-                  selected: {_onlyOpen},
-                  onSelectionChanged: (s) => setState(() => _onlyOpen = s.single),
-                ),
-              ),
-              if (_onlyOpen && cubit.mayHaveMore)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Text(
-                    'Se muestran las $maxOpenAlerts pendientes más recientes. Puede haber más.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          body: VisibleBuilder<AlertsCubit, ListState<Alert>>(
+            builder: (context, state) {
+              final cubit = context.read<AlertsCubit>();
+              final open = state.items.where((a) => a.isOpen).toList();
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: SegmentedButton<bool>(
+                      expandedInsets: EdgeInsets.zero,
+                      segments: const [
+                        ButtonSegment(value: true, label: Text('Pendientes')),
+                        ButtonSegment(value: false, label: Text('Todas')),
+                      ],
+                      selected: {_onlyOpen},
+                      onSelectionChanged: (s) => setState(() => _onlyOpen = s.single),
+                    ),
                   ),
-                ),
-              if (isAdmin && _onlyOpen && open.length > 1) const _AcknowledgeAllButton(),
-              Expanded(
-                child: AsyncList<Alert>(
-                  state: _onlyOpen
-                      ? ListState(items: open, loading: state.loading, error: state.error)
-                      : state,
-                  onRefresh: cubit.load,
-                  emptyIcon: Icons.notifications_none,
-                  emptyText: _onlyOpen ? 'No hay alertas pendientes.' : 'Aún no hay alertas.',
-                  itemBuilder: (_, alert) => _AlertTile(key: ValueKey(alert.id), alert: alert),
-                ),
-              ),
-            ],
+                  if (_onlyOpen && cubit.mayHaveMore)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: Text(
+                        'Se muestran las $maxOpenAlerts pendientes más recientes. Puede haber más.',
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                  if (isAdmin && _onlyOpen && open.length > 1) const _AcknowledgeAllButton(),
+                  Expanded(
+                    child: AsyncList<Alert>(
+                      state: _onlyOpen
+                          ? ListState(items: open, loading: state.loading, error: state.error)
+                          : state,
+                      onRefresh: cubit.load,
+                      emptyIcon: Icons.notifications_none,
+                      emptyText: _onlyOpen ? 'No hay alertas pendientes.' : 'Aún no hay alertas.',
+                      idOf: (alert) => alert.id,
+                      itemBuilder: (_, alert) => _AlertTile(key: ValueKey(alert.id), alert: alert),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

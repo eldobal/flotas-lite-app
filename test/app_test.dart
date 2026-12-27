@@ -543,6 +543,73 @@ void main() {
     expect(find.text('Alerta 3'), findsNothing);
   });
 
+  testWidgets('una alerta que llega mientras se reconoce otra no reinicia su envío', (
+    tester,
+  ) async {
+    session.isLoggedIn = true;
+    await pumpApp(tester);
+    await tester.tap(find.text('Alertas'));
+    await tester.pumpAndSettle();
+    final button = find.descendant(
+      of: find.ancestor(of: find.text('Alerta 2'), matching: find.byType(Card)),
+      matching: find.byType(TextButton),
+    );
+    final hold = alerts.holdAcknowledge = Completer();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextButton>(button).enabled, isFalse);
+
+    alerts.live.add(alert(3));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextButton>(button).enabled, isFalse);
+
+    alerts.failure = const ApiException('No se pudo reconocer');
+    hold.complete();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SnackBar, 'No se pudo reconocer'), findsOneWidget);
+    expect(tester.widget<TextButton>(button).enabled, isTrue);
+  });
+
+  testWidgets('una posición solo rehace su vehículo, y nada mientras no se ve', (tester) async {
+    session.isLoggedIn = true;
+    vehicles.onList = () async => [
+      vehicle(1, 'AAAA11', position: positionAt(0)),
+      vehicle(2, 'BBBB22', position: positionAt(0, lat: -33.5)),
+    ];
+    await pumpApp(tester);
+    MarkerLayer layer() =>
+        tester.widget<MarkerLayer>(find.byType(MarkerLayer, skipOffstage: false).first);
+    Future<void> move(int minute) async {
+      vehicles.live.add((vehicleId: 1, position: positionAt(minute)));
+      await tester.pumpAndSettle();
+    }
+
+    final tiles = tester.widget(find.byType(TileLayer));
+    final before = layer();
+    await move(1);
+    final after = layer();
+    expect(after.markers[0], isNot(same(before.markers[0])));
+    expect(after.markers[1], same(before.markers[1]));
+    expect(tester.widget(find.byType(TileLayer)), same(tiles));
+
+    // En otra pestaña el mapa sigue montado, pero espera.
+    await tester.tap(find.text('Vehículos'));
+    await tester.pumpAndSettle();
+    final hidden = layer();
+    Widget card(String plate) =>
+        tester.widget(find.ancestor(of: find.text(plate), matching: find.byType(MergeSemantics)));
+    final (first, second) = (card('AAAA11'), card('BBBB22'));
+    await move(2);
+    expect(layer(), same(hidden));
+    expect(card('AAAA11'), isNot(same(first)));
+    expect(card('BBBB22'), same(second));
+
+    // Al volver se pone al día.
+    await tester.tap(find.text('Mapa'));
+    await tester.pumpAndSettle();
+    expect(layer().markers[0], isNot(same(hidden.markers[0])));
+  });
+
   testWidgets('un límite mayor que 400 se avisa en su campo y no se envía', (tester) async {
     session.isLoggedIn = true;
     await pumpApp(tester);

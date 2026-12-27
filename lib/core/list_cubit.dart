@@ -15,7 +15,8 @@ class ListState<T> with Equatable {
   final String? error;
 
   @override
-  List<Object?> get props => [items, loading, error];
+  // La lista al final: comparar lo demás es más barato y suele bastar.
+  List<Object?> get props => [loading, error, items];
 }
 
 /// Carga una lista desde la API. Cada feature lo extiende si además la modifica.
