@@ -20,7 +20,8 @@ App Flutter para seguir una flota de vehículos en vivo y administrarla: posicio
 - **Vehículos:** crear, editar, desactivar y reactivar, con la clave de su GPS y su historial de posiciones.
 - **Viajes:** kilómetros, viajes y paradas de cada día, hasta 29 días atrás. Cada viaje se puede recorrer paso a paso en el mapa.
 - **Geocercas:** zonas dibujadas sobre el mapa que avisan cuando un vehículo entra o sale.
-- **Alertas:** geocercas, exceso de velocidad y pérdida de señal, en tiempo real. Se reconocen de a una o todas juntas.
+- **Alertas:** geocercas, exceso de velocidad y pérdida de señal, en tiempo real. Se reconocen de a una o todas juntas. Si un GPS estuvo sin conexión, muestran cuándo pasó y cuándo llegó el aviso.
+- **Usuarios:** crear conductores y administradores, asignarles un vehículo, desactivarlos y restablecer su clave. Cada persona cambia la suya desde el menú Cuenta.
 - **Sesión segura:** tokens en Keychain (iOS) o Keystore (Android), con renovación automática.
 - **Conexión inestable:** la app se reconecta sola y vuelve a pedir lo que se perdió durante el corte.
 - **Tema claro y oscuro**, según el teléfono.
@@ -35,6 +36,8 @@ El servidor decide los permisos; la app muestra solo lo que corresponde a cada r
 | Crear, editar y desactivar vehículos | Sí | No |
 | Ver y administrar geocercas | Sí | No |
 | Reconocer alertas | Sí | No |
+| Ver y administrar usuarios | Sí | No |
+| Cambiar su propia clave | Sí | Sí |
 
 ## Inicio rápido
 

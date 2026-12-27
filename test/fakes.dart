@@ -5,6 +5,8 @@ import 'package:flotas_lite_app/features/alerts/domain/alert.dart';
 import 'package:flotas_lite_app/features/alerts/domain/alert_repository.dart';
 import 'package:flotas_lite_app/features/geofences/domain/geofence.dart';
 import 'package:flotas_lite_app/features/geofences/domain/geofence_repository.dart';
+import 'package:flotas_lite_app/features/users/domain/app_user.dart';
+import 'package:flotas_lite_app/features/users/domain/user_repository.dart';
 import 'package:flotas_lite_app/features/vehicles/domain/trip.dart';
 import 'package:flotas_lite_app/features/vehicles/domain/vehicle.dart';
 import 'package:flotas_lite_app/features/vehicles/domain/vehicle_repository.dart';
@@ -30,11 +32,17 @@ Vehicle vehicle(int id, String plate, {VehiclePosition? position}) => Vehicle(
   lastPosition: position,
 );
 
-Alert alert(int id, {bool open = true, AlertType type = AlertType.overspeed}) => Alert(
+Alert alert(
+  int id, {
+  bool open = true,
+  AlertType type = AlertType.overspeed,
+  Duration delay = Duration.zero,
+}) => Alert(
   id: id,
   type: type,
   vehicleId: 1,
   message: 'Alerta $id',
+  occurredAt: noon.subtract(delay),
   createdAt: noon,
   acknowledgedAt: open ? null : noon,
 );
@@ -175,4 +183,61 @@ class FakeGeofences implements GeofenceRepository {
 
   @override
   Stream<void> get onReconnected => reconnected.stream;
+}
+
+AppUser driver(int id, String name, {int? vehicleId, bool active = true}) => AppUser(
+  id: id,
+  email: 'persona$id@ejemplo.cl',
+  name: name,
+  isAdmin: false,
+  vehicleId: vehicleId,
+  active: active,
+);
+
+class FakeUsers implements UserRepository {
+  List<AppUser> items = [];
+
+  /// Falla toda petición, sin llegar al servidor.
+  ApiException? failure;
+
+  /// Las claves que recibió el servidor, por usuario.
+  final passwords = <int, String>{};
+
+  @override
+  Future<List<AppUser>> list() async => failure == null ? [...items] : throw failure!;
+
+  @override
+  Future<AppUser> create({
+    required String email,
+    required String name,
+    required String password,
+    required bool isAdmin,
+    required int? vehicleId,
+  }) async {
+    if (failure case final f?) throw f;
+    final created = AppUser(
+      id: 90 + items.length,
+      email: email,
+      name: name,
+      isAdmin: isAdmin,
+      vehicleId: vehicleId,
+      active: true,
+    );
+    items = [...items, created];
+    passwords[created.id] = password;
+    return created;
+  }
+
+  @override
+  Future<AppUser> update(AppUser user) async {
+    if (failure case final f?) throw f;
+    items = [for (final u in items) u.id == user.id ? user : u];
+    return user;
+  }
+
+  @override
+  Future<void> resetPassword(int id, String password) async {
+    if (failure case final f?) throw f;
+    passwords[id] = password;
+  }
 }

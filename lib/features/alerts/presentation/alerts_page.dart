@@ -10,7 +10,7 @@ import '../../../core/widgets/async_list.dart';
 import '../../../core/widgets/form_widgets.dart';
 import '../../../core/widgets/icon_disc.dart';
 import '../../../core/widgets/visible_builder.dart';
-import '../../auth/presentation/logout_button.dart';
+import '../../auth/presentation/account_menu.dart';
 import '../domain/alert.dart';
 import '../domain/alert_repository.dart';
 import 'alerts_cubit.dart';
@@ -33,7 +33,7 @@ class _AlertsPageState extends State<AlertsPage> {
       create: (_) => SubmitCubit(),
       child: SubmitErrorListener(
         child: Scaffold(
-          appBar: AppBar(title: const Text('Alertas'), actions: const [LogoutButton()]),
+          appBar: AppBar(title: const Text('Alertas'), actions: const [AccountMenu()]),
           body: VisibleBuilder<AlertsCubit, ListState<Alert>>(
             builder: (context, state) {
               final cubit = context.read<AlertsCubit>();
@@ -125,6 +125,17 @@ class _AcknowledgeAllButton extends StatelessWidget {
   }
 }
 
+/// La hora del hecho y, si llegó tarde, cuándo llegó.
+String _when(BuildContext context, Alert alert) {
+  final Alert(:occurredAt, :createdAt) = alert;
+  final happened = formatDateTime(context, occurredAt);
+  if (!alert.arrivedLate) return happened;
+  final arrived = DateUtils.isSameDay(occurredAt.toLocal(), createdAt.toLocal())
+      ? 'a las ${formatTime(context, createdAt)}'
+      : 'el ${formatDateTime(context, createdAt)}';
+  return '$happened\nLlegó $arrived';
+}
+
 class _AlertTile extends StatelessWidget {
   const _AlertTile({super.key, required this.alert});
 
@@ -159,7 +170,7 @@ class _AlertTile extends StatelessWidget {
             // La acción va debajo del mensaje, para que este use todo el ancho.
             subtitle: Row(
               children: [
-                Expanded(child: Text(formatDateTime(context, alert.createdAt))),
+                Expanded(child: Text(_when(context, alert))),
                 if (alert.isOpen && !context.watch<Access>().isAdmin)
                   const Padding(padding: EdgeInsets.all(12), child: Text('Pendiente'))
                 else if (alert.isOpen)

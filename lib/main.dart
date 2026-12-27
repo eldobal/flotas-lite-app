@@ -14,6 +14,8 @@ import 'features/auth/data/auth_repository_impl.dart';
 import 'features/auth/domain/auth_repository.dart';
 import 'features/geofences/data/geofence_repository_impl.dart';
 import 'features/geofences/domain/geofence_repository.dart';
+import 'features/users/data/user_repository_impl.dart';
+import 'features/users/domain/user_repository.dart';
 import 'features/vehicles/data/vehicle_repository_impl.dart';
 import 'features/vehicles/domain/vehicle_repository.dart';
 
@@ -31,10 +33,11 @@ Future<void> main() async {
     MultiRepositoryProvider(
       providers: [
         RepositoryProvider.value(value: live),
-        RepositoryProvider<AuthRepository>(create: (_) => AuthRepositoryImpl(session)),
+        RepositoryProvider<AuthRepository>(create: (_) => AuthRepositoryImpl(session, api)),
         RepositoryProvider<VehicleRepository>(create: (_) => VehicleRepositoryImpl(api, live)),
         RepositoryProvider<AlertRepository>(create: (_) => AlertRepositoryImpl(api, live)),
         RepositoryProvider<GeofenceRepository>(create: (_) => GeofenceRepositoryImpl(api, live)),
+        RepositoryProvider<UserRepository>(create: (_) => UserRepositoryImpl(api)),
       ],
       child: FlotasApp(router: createRouter(session)),
     ),

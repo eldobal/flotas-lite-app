@@ -11,7 +11,7 @@ import '../../../core/session/access.dart';
 import '../../../core/widgets/app_map.dart';
 import '../../../core/widgets/async_list.dart';
 import '../../../core/widgets/visible_builder.dart';
-import '../../auth/presentation/logout_button.dart';
+import '../../auth/presentation/account_menu.dart';
 import '../../geofences/presentation/geofence_layer.dart';
 import '../../geofences/presentation/geofences_cubit.dart';
 import '../domain/fleet_summary.dart';
@@ -248,7 +248,7 @@ class _MapHeader extends StatelessWidget {
           ),
         ),
       ),
-      const Card(elevation: 3, child: LogoutButton()),
+      const Card(elevation: 3, child: AccountMenu()),
     ],
   );
 }

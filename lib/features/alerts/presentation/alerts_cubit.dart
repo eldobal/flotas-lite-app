@@ -16,7 +16,7 @@ class AlertsCubit extends ListCubit<Alert> {
   final AlertRepository _repository;
   late final List<StreamSubscription<void>> _subscriptions;
 
-  /// Las que llegaron en vivo durante una carga: la respuesta puede no traerlas.
+  /// Lo que llegó en vivo durante una carga: la respuesta puede no traerlo.
   List<Alert> _arrivedWhileLoading = [];
 
   bool _mayHaveMore = false;
@@ -33,9 +33,14 @@ class AlertsCubit extends ListCubit<Alert> {
     return _byDate(lists.expand((l) => l).toList());
   }
 
-  // Sin repetidas. Ante la misma alerta gana la última de [alerts].
-  static List<Alert> _byDate(List<Alert> alerts) =>
-      {for (final a in alerts) a.id: a}.values.toList()..sort((a, b) => b.id.compareTo(a.id));
+  // Sin repetidas. Ante la misma alerta gana la reconocida, que no vuelve a estar pendiente.
+  static List<Alert> _byDate(List<Alert> alerts) {
+    final byId = <int, Alert>{};
+    for (final a in alerts) {
+      if (byId[a.id]?.isOpen ?? true) byId[a.id] = a;
+    }
+    return byId.values.toList()..sort((a, b) => b.id.compareTo(a.id));
+  }
 
   @override
   Future<void> load() {
@@ -69,6 +74,7 @@ class AlertsCubit extends ListCubit<Alert> {
     return updated.length;
   }
 
+  /// Una alerta nueva, o una que alguien acaba de reconocer.
   void _onAlert(Alert alert) {
     if (state.loading) _arrivedWhileLoading.add(alert);
     final newest = state.items.firstOrNull;

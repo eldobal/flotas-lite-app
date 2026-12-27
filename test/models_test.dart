@@ -114,6 +114,37 @@ void main() {
     expect((alert.type, alert.isOpen), (AlertType.unknown, true));
   });
 
+  test('una clave nueva lleva 12 caracteres y no pasa de 72 bytes', () {
+    for (final short in [null, '', 'a' * 11, '  ${'a' * 11}  ']) {
+      expect(validateNewPassword(short), 'Usa al menos 12 caracteres', reason: '$short');
+    }
+    for (final good in ['a' * 12, 'a' * 72, 'ñ' * 36]) {
+      expect(validateNewPassword(good), isNull, reason: good);
+    }
+    for (final long in ['a' * 73, 'ñ' * 37]) {
+      expect(validateNewPassword(long), contains('larga'), reason: long);
+    }
+  });
+
+  test('una alerta trae la hora del hecho; de un servidor anterior, la de llegada', () {
+    Alert parse(Map<String, Object?> time) => AlertModel.fromJson({
+      'id': 1,
+      'type': 'OVERSPEED',
+      'vehicleId': 1,
+      'message': 'Aviso',
+      'createdAt': '2026-12-23T14:00:00Z',
+      'acknowledgedAt': null,
+      ...time,
+    });
+    expect(
+      parse({'occurredAt': '2026-12-23T10:00:00Z'}).occurredAt,
+      DateTime.utc(2026, 12, 23, 10),
+    );
+    expect(parse({}).occurredAt, DateTime.utc(2026, 12, 23, 14));
+    expect(parse({'occurredAt': '2026-12-23T13:55:00Z'}).arrivedLate, isTrue);
+    expect(parse({'occurredAt': '2026-12-23T13:55:01Z'}).arrivedLate, isFalse);
+  });
+
   group('ApiException', () {
     ApiException from(int? status, Object? body) {
       final options = RequestOptions();

@@ -236,6 +236,36 @@ void main() {
       expect(open(), [7, 5, 3]); // La 2 sigue reconocida.
     });
 
+    test(
+      'un reconocimiento ajeno la saca de pendientes, y ninguna copia vieja la devuelve',
+      () async {
+        repository.onList = (_) async => [alert(2), alert(1)];
+        await cubit.load();
+        repository.live.add(alert(2, open: false));
+        expect(open(), [1]);
+        repository.live.add(alert(2));
+        expect(open(), [1]);
+
+        // La respuesta salió del servidor antes del reconocimiento.
+        final slow = Completer<List<Alert>>();
+        repository.onList = (_) => slow.future;
+        final loading = cubit.load();
+        repository.live.add(alert(1, open: false));
+        slow.complete([alert(2, open: false), alert(1)]);
+        await loading;
+        expect(open(), isEmpty);
+        expect(cubit.state.items, hasLength(2));
+      },
+    );
+
+    test('si la reconocen entre las dos consultas de una carga, queda reconocida', () async {
+      for (final acknowledgedInOpen in [true, false]) {
+        repository.onList = (onlyOpen) async => [alert(1, open: onlyOpen != acknowledgedInOpen)];
+        await cubit.load();
+        expect(open(), isEmpty, reason: '$acknowledgedInOpen');
+      }
+    });
+
     test('reconocer la saca de pendientes; si falla, sigue ahí', () async {
       repository.onList = (_) async => [alert(1)];
       await cubit.load();

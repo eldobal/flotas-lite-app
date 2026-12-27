@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/submit_cubit.dart';
 import '../../../core/widgets/async_list.dart';
 import '../../../core/widgets/form_widgets.dart';
-import '../../auth/presentation/logout_button.dart';
+import '../../auth/presentation/account_menu.dart';
 import '../domain/geofence.dart';
 import 'geofence_shape.dart';
 import 'geofences_cubit.dart';
@@ -17,7 +17,7 @@ class GeofencesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final cubit = context.watch<GeofencesCubit>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Geocercas'), actions: const [LogoutButton()]),
+      appBar: AppBar(title: const Text('Geocercas'), actions: const [AccountMenu()]),
       floatingActionButton: FloatingActionButton(
         // Sin Hero: cada pestaña tiene su botón y, al abrir otra pantalla, chocarían.
         heroTag: null,
