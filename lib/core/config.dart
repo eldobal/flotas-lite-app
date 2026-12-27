@@ -5,6 +5,19 @@ const _defined = String.fromEnvironment('API_URL');
 /// URL del backend, sin barra final. Se cambia con `--dart-define=API_URL=...`.
 final String apiUrl = _resolve();
 
+/// De dónde salen las imágenes del mapa. Los servidores públicos de OpenStreetMap son solo para desarrollo:
+/// al publicar, se cambia por un proveedor con `--dart-define=MAP_TILES=https://.../{z}/{x}/{y}.png?key=...`.
+const mapTiles = String.fromEnvironment(
+  'MAP_TILES',
+  defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+);
+
+/// El crédito que exige el proveedor del mapa.
+const mapAttribution = String.fromEnvironment(
+  'MAP_ATTRIBUTION',
+  defaultValue: '© OpenStreetMap contributors',
+);
+
 /// El mismo servidor, por WebSocket: http -> ws, https -> wss.
 final String wsUrl = '${apiUrl.replaceFirst('http', 'ws')}/ws';
 

@@ -23,5 +23,5 @@ Cliente de `../flotas-lite` (Spring Boot). Contexto y comandos en README.md.
 - GeoJSON (`[lng, lat]`, anillo cerrado) solo en `geofences/data/geo_json.dart`.
 - Material se importa de `package:material_ui/material_ui.dart`, no de `package:flutter/material.dart`.
 - Sobre el mapa se usan `MapColors`, no el tema: el mapa es claro también en modo oscuro.
-- El contrato es el código Java, no el Swagger (los esquemas de geocercas salen mal).
+- El contrato es el código Java del backend. El Swagger lo refleja.
 - Textos de la interfaz y comentarios en español.

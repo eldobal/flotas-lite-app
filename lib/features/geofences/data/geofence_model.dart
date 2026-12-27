@@ -1,8 +1,6 @@
 import '../domain/geofence.dart';
 import 'geo_json.dart';
 
-// El Swagger muestra otros campos para crear y editar geocercas: son los de vehículos, por un choque de
-// nombres en el backend. Los correctos están en GeofenceRequests.java.
 abstract final class GeofenceModel {
   static Geofence fromJson(Map<String, dynamic> json) {
     final rings = GeoJson.rings(json['area'] as Map<String, dynamic>);

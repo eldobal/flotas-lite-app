@@ -22,8 +22,7 @@ context: |
   - Solo SessionManager renueva tokens.
 
   Contrato con el backend:
-  - La fuente es el código Java de ../flotas-lite, no el Swagger: los esquemas de crear y editar
-    geocercas salen mal.
+  - La fuente es el código Java de ../flotas-lite. El Swagger lo refleja.
   - DELETE desactiva, no borra. Se reactiva con PUT y active: true.
   - POST /api/telemetry es del GPS. La app no lo usa.
 
