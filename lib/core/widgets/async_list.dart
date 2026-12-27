@@ -4,13 +4,14 @@ import '../list_cubit.dart';
 import 'icon_disc.dart';
 
 /// Una lista de tarjetas con sus estados: cargando, vacía, con error (y reintento) o con datos.
-class AsyncList<T> extends StatelessWidget {
+class AsyncList<T extends Object> extends StatefulWidget {
   const AsyncList({
     super.key,
     required this.state,
     required this.onRefresh,
     required this.emptyIcon,
     required this.emptyText,
+    this.idOf,
     required this.itemBuilder,
   });
 
@@ -18,10 +19,24 @@ class AsyncList<T> extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final IconData emptyIcon;
   final String emptyText;
+
+  /// El valor de la ValueKey de cada fila, si pueden cambiar de lugar con la lista a la vista.
+  final Object Function(T)? idOf;
+
+  /// La fila solo puede depender del elemento: se reutiliza mientras el elemento sea el mismo.
   final Widget Function(BuildContext, T) itemBuilder;
 
   @override
+  State<AsyncList<T>> createState() => _AsyncListState();
+}
+
+class _AsyncListState<T extends Object> extends State<AsyncList<T>> {
+  /// Las filas ya hechas: cuando cambia un elemento de la lista, las demás no se rehacen.
+  final _rows = Expando<Widget>();
+
+  @override
   Widget build(BuildContext context) {
+    final AsyncList(:state, :onRefresh, :emptyIcon, :emptyText, :idOf, :itemBuilder) = widget;
     final items = state.items;
     if (items.isEmpty) {
       return AsyncEmpty(state: state, onRefresh: onRefresh, icon: emptyIcon, text: emptyText);
@@ -41,8 +56,16 @@ class AsyncList<T> extends StatelessWidget {
               // Deja espacio para que el botón flotante no tape la última fila.
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
               itemCount: items.length,
+              // Sin esto, al llegar un elemento arriba se rehacen todas y pierden su envío en curso.
+              findItemIndexCallback: idOf == null
+                  ? null
+                  : (key) {
+                      final id = (key as ValueKey).value;
+                      final index = items.indexWhere((item) => idOf(item) == id);
+                      return index < 0 ? null : index;
+                    },
               separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, i) => itemBuilder(context, items[i]),
+              itemBuilder: (context, i) => _rows[items[i]] ??= itemBuilder(context, items[i]),
             ),
           ),
         ),

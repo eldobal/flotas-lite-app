@@ -23,7 +23,8 @@ Future<void> main() async {
   final plainDio = createDio();
   final session = SessionManager(plainDio, const TokenStorage());
   await session.restore();
-  final api = createDio()..interceptors.add(AuthInterceptor(session, plainDio));
+  final api = createDio(adapter: plainDio.httpClientAdapter)
+    ..interceptors.add(AuthInterceptor(session, plainDio));
   final live = LiveClient(session);
 
   runApp(

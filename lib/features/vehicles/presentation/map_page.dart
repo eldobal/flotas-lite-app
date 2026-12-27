@@ -10,8 +10,8 @@ import '../../../core/list_cubit.dart';
 import '../../../core/session/access.dart';
 import '../../../core/widgets/app_map.dart';
 import '../../../core/widgets/async_list.dart';
+import '../../../core/widgets/visible_builder.dart';
 import '../../auth/presentation/logout_button.dart';
-import '../../geofences/domain/geofence.dart';
 import '../../geofences/presentation/geofence_layer.dart';
 import '../../geofences/presentation/geofences_cubit.dart';
 import '../domain/fleet_summary.dart';
@@ -115,21 +115,26 @@ class _MapPageState extends State<MapPage> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final fleet = context.watch<FleetCubit>().state;
     final access = context.watch<Access>();
-    // Leer las geocercas las pide al servidor, que a un conductor le responde 403.
-    final geofences = access.isAdmin
-        ? context.watch<GeofencesCubit>().state.items
-        : const <Geofence>[];
-    final visible = _visible(fleet);
+    // Las posiciones llegan a cada rato: aquí solo se escucha lo que cambia la página. El resto lo
+    // escucha cada pieza, para que mover un vehículo no rehaga el mapa.
+    final (:empty, :loading, :error, :unloaded) = context.select((FleetCubit c) {
+      final ListState(:items, :loading, :error) = c.state;
+      return (
+        empty: !items.any((v) => v.isOnMap),
+        loading: loading,
+        error: error,
+        unloaded: items.isEmpty,
+      );
+    });
     return Scaffold(
-      floatingActionButton: visible.isEmpty
+      floatingActionButton: empty
           ? null
           : FloatingActionButton(
               // Sin Hero: cada pestaña tiene su botón y, al abrir otra pantalla, chocarían.
               heroTag: null,
               tooltip: 'Ver toda la flota',
-              onPressed: () => _fitFleet(fleet),
+              onPressed: () => _fitFleet(context.read<FleetCubit>().state),
               child: const Icon(Icons.zoom_out_map),
             ),
       body: MultiBlocListener(
@@ -159,16 +164,9 @@ class _MapPageState extends State<MapPage> with SingleTickerProviderStateMixin {
                 child: AppMap(
                   controller: _map,
                   children: [
-                    GeofenceLayer(geofences: geofences.where((g) => g.active)),
-                    ValueListenableBuilder(
-                      valueListenable: context.read<FleetCubit>().clock,
-                      builder: (_, clock, _) => MarkerLayer(
-                        markers: [
-                          for (final v in visible)
-                            vehicleMarker(v, now: clock.now, onTap: () => _showSummary(v.id)),
-                        ],
-                      ),
-                    ),
+                    // Leer las geocercas las pide al servidor, que a un conductor le responde 403.
+                    if (access.isAdmin) const _ActiveGeofences(),
+                    _FleetLayer(onTap: _showSummary),
                   ],
                 ),
               ),
@@ -179,16 +177,16 @@ class _MapPageState extends State<MapPage> with SingleTickerProviderStateMixin {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 8,
                     children: [
-                      _MapHeader(fleet),
-                      if (fleet.error case final error?)
+                      const _MapHeader(),
+                      if (error != null)
                         ErrorBar(message: error, onRetry: context.read<FleetCubit>().load),
-                      if (fleet.loading && fleet.items.isEmpty)
+                      if (loading && unloaded)
                         LinearProgressIndicator(
                           semanticsLabel: 'Cargando la flota',
                           minHeight: 6,
                           borderRadius: BorderRadius.circular(3),
                         ),
-                      if (!fleet.loading && fleet.error == null && visible.isEmpty)
+                      if (!loading && error == null && empty)
                         Card(
                           elevation: 3,
                           child: Padding(
@@ -214,9 +212,7 @@ class _MapPageState extends State<MapPage> with SingleTickerProviderStateMixin {
 
 /// El resumen de la flota y el botón de salir, que flotan para dejarle toda la pantalla al mapa.
 class _MapHeader extends StatelessWidget {
-  const _MapHeader(this.fleet);
-
-  final ListState<Vehicle> fleet;
+  const _MapHeader();
 
   @override
   Widget build(BuildContext context) => Row(
@@ -233,13 +229,16 @@ class _MapHeader extends StatelessWidget {
               child: ValueListenableBuilder(
                 valueListenable: context.read<FleetCubit>().clock,
                 builder: (context, clock, _) => Text(
-                  // Cargando o con error no se sabe cuántos hay.
-                  fleet.items.isEmpty && (fleet.loading || fleet.error != null)
-                      ? 'Mapa'
-                      : formatFleet(
-                          FleetSummary.of(fleet.items, clock.now),
-                          offline: clock.offline,
-                        ),
+                  context.select((FleetCubit c) {
+                    final fleet = c.state;
+                    // Cargando o con error no se sabe cuántos hay.
+                    return fleet.items.isEmpty && (fleet.loading || fleet.error != null)
+                        ? 'Mapa'
+                        : formatFleet(
+                            FleetSummary.of(fleet.items, clock.now),
+                            offline: clock.offline,
+                          );
+                  }),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium,
@@ -251,6 +250,50 @@ class _MapHeader extends StatelessWidget {
       ),
       const Card(elevation: 3, child: LogoutButton()),
     ],
+  );
+}
+
+class _ActiveGeofences extends StatelessWidget {
+  const _ActiveGeofences();
+
+  @override
+  Widget build(BuildContext context) =>
+      GeofenceLayer(geofences: context.watch<GeofencesCubit>().state.items.where((g) => g.active));
+}
+
+/// Los vehículos, que se mueven con cada posición en vivo.
+class _FleetLayer extends StatefulWidget {
+  const _FleetLayer({required this.onTap});
+
+  final void Function(int id) onTap;
+
+  @override
+  State<_FleetLayer> createState() => _FleetLayerState();
+}
+
+class _FleetLayerState extends State<_FleetLayer> {
+  /// El marcador ya hecho de cada vehículo: si no cambió, Flutter no lo rehace.
+  final _markers = Expando<({bool silent, Marker marker})>();
+
+  Marker _marker(Vehicle v, DateTime now) {
+    final silent = v.silenceAt(now) != null;
+    final made = _markers[v];
+    if (made != null && made.silent == silent) return made.marker;
+    final marker = vehicleMarker(v, now: now, onTap: () => widget.onTap(v.id));
+    _markers[v] = (silent: silent, marker: marker);
+    return marker;
+  }
+
+  @override
+  Widget build(BuildContext context) => VisibleBuilder<FleetCubit, ListState<Vehicle>>(
+    builder: (context, fleet) {
+      final visible = _visible(fleet);
+      return ValueListenableBuilder(
+        valueListenable: context.read<FleetCubit>().clock,
+        builder: (_, clock, _) =>
+            MarkerLayer(markers: [for (final v in visible) _marker(v, clock.now)]),
+      );
+    },
   );
 }
 

@@ -17,33 +17,36 @@ Marker vehicleMarker(Vehicle vehicle, {required DateTime now, VoidCallback? onTa
     point: position.point,
     width: 88,
     height: 88,
-    child: Semantics(
-      button: onTap != null,
-      label: silent
-          ? '${vehicle.plate}, sin señal'
-          : vehicle.isSpeeding
-          ? '${vehicle.plate}, exceso de velocidad'
-          : vehicle.plate,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            HeadingDisc(
-              position.heading,
-              color: silent
-                  ? MapColors.noSignal
-                  : vehicle.isSpeeding
-                  ? MapColors.danger
-                  : MapColors.route,
-            ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: FittedBox(child: VehiclePlate(vehicle.plate, size: 12)),
-            ),
-          ],
+    // Cada uno por separado: mover un vehículo o el mapa no vuelve a pintar los demás.
+    child: RepaintBoundary(
+      child: Semantics(
+        button: onTap != null,
+        label: silent
+            ? '${vehicle.plate}, sin señal'
+            : vehicle.isSpeeding
+            ? '${vehicle.plate}, exceso de velocidad'
+            : vehicle.plate,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              HeadingDisc(
+                position.heading,
+                color: silent
+                    ? MapColors.noSignal
+                    : vehicle.isSpeeding
+                    ? MapColors.danger
+                    : MapColors.route,
+              ),
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: FittedBox(child: VehiclePlate(vehicle.plate, size: 12)),
+              ),
+            ],
+          ),
         ),
       ),
     ),

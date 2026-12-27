@@ -93,8 +93,10 @@ class FakeAlerts implements AlertRepository {
   @override
   Future<List<Alert>> list({required bool onlyOpen}) => onList(onlyOpen);
   @override
-  Future<Alert> acknowledge(int id) async =>
-      failure == null ? alert(id, open: false) : throw failure!;
+  Future<Alert> acknowledge(int id) async {
+    await holdAcknowledge?.future;
+    return failure == null ? alert(id, open: false) : throw failure!;
+  }
 
   /// Lo que recibió el servidor en cada llamada a [acknowledgeAll].
   final acknowledged = <List<int>>[];

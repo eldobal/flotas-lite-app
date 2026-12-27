@@ -226,6 +226,16 @@ void main() {
       expect(open(), [7, 1]);
     });
 
+    test('una alerta en vivo atrasada queda en su lugar y una repetida no se duplica', () async {
+      repository.onList = (_) async => [alert(5), alert(2, open: false)];
+      await cubit.load();
+      for (final id in [3, 7, 5, 2, 7]) {
+        repository.live.add(alert(id));
+      }
+      expect(cubit.state.items.map((a) => a.id), [7, 5, 3, 2]);
+      expect(open(), [7, 5, 3]); // La 2 sigue reconocida.
+    });
+
     test('reconocer la saca de pendientes; si falla, sigue ahí', () async {
       repository.onList = (_) async => [alert(1)];
       await cubit.load();

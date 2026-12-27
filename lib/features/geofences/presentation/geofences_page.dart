@@ -30,6 +30,7 @@ class GeofencesPage extends StatelessWidget {
         onRefresh: cubit.load,
         emptyIcon: Icons.fence,
         emptyText: 'Aún no hay geocercas.',
+        idOf: (g) => g.id,
         itemBuilder: (_, g) => _GeofenceTile(key: ValueKey(g.id), geofence: g),
       ),
     );
