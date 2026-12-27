@@ -26,7 +26,6 @@ class _LoginFormState extends State<_LoginForm> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  bool _hidden = true;
 
   @override
   void dispose() {
@@ -111,26 +110,12 @@ class _LoginFormState extends State<_LoginForm> {
                                       validator: (v) =>
                                           (v ?? '').contains('@') ? null : 'Escribe tu correo',
                                     ),
-                                    TextFormField(
+                                    PasswordField(
                                       controller: _password,
-                                      decoration: InputDecoration(
-                                        labelText: 'Contraseña',
-                                        prefixIcon: const Icon(Icons.lock_outline),
-                                        suffixIcon: IconButton(
-                                          tooltip: _hidden
-                                              ? 'Mostrar contraseña'
-                                              : 'Ocultar contraseña',
-                                          icon: Icon(
-                                            _hidden ? Icons.visibility : Icons.visibility_off,
-                                          ),
-                                          onPressed: () => setState(() => _hidden = !_hidden),
-                                        ),
-                                      ),
-                                      obscureText: _hidden,
-                                      textInputAction: TextInputAction.done,
-                                      autofillHints: const [AutofillHints.password],
+                                      label: 'Contraseña',
+                                      autofillHint: AutofillHints.password,
                                       onFieldSubmitted: (_) => _submit(),
-                                      forceErrorText: error?.fieldErrors['password'],
+                                      errorText: error?.fieldErrors['password'],
                                       validator: (v) =>
                                           (v ?? '').isEmpty ? 'Escribe tu contraseña' : null,
                                     ),

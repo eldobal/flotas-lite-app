@@ -13,6 +13,8 @@ abstract final class AlertModel {
     },
     vehicleId: json['vehicleId'] as int,
     message: json['message'] as String,
+    // Un servidor anterior no la envía.
+    occurredAt: DateTime.parse((json['occurredAt'] ?? json['createdAt']) as String),
     createdAt: DateTime.parse(json['createdAt'] as String),
     acknowledgedAt: switch (json['acknowledgedAt']) {
       final String date => DateTime.parse(date),

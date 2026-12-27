@@ -14,12 +14,18 @@ import 'features/alerts/domain/alert_repository.dart';
 import 'features/alerts/presentation/alerts_cubit.dart';
 import 'features/alerts/presentation/alerts_page.dart';
 import 'features/auth/domain/auth_repository.dart';
+import 'features/auth/presentation/change_password_page.dart';
 import 'features/auth/presentation/login_page.dart';
 import 'features/geofences/domain/geofence.dart';
 import 'features/geofences/domain/geofence_repository.dart';
 import 'features/geofences/presentation/geofence_editor_page.dart';
 import 'features/geofences/presentation/geofences_cubit.dart';
 import 'features/geofences/presentation/geofences_page.dart';
+import 'features/users/domain/app_user.dart';
+import 'features/users/domain/user_repository.dart';
+import 'features/users/presentation/user_form_page.dart';
+import 'features/users/presentation/users_cubit.dart';
+import 'features/users/presentation/users_page.dart';
 import 'features/vehicles/domain/trip.dart';
 import 'features/vehicles/domain/vehicle.dart';
 import 'features/vehicles/domain/vehicle_repository.dart';
@@ -83,6 +89,18 @@ Widget geofenceEditorPreview() => Builder(
 @ScreenPreview('Alertas')
 Widget alertsPreview() => const AlertsPage();
 
+@ScreenPreview('Cambiar clave')
+Widget changePasswordPreview() => const ChangePasswordPage();
+
+@ScreenPreview('Usuarios')
+Widget usersPreview() => const UsersPage();
+
+@ScreenPreview('Nuevo usuario')
+Widget userFormPreview() => const UserFormPage();
+
+@ScreenPreview('Editar usuario')
+Widget userEditPreview() => const UserFormPage(id: 2);
+
 @ScreenPreview('Conductor: mapa')
 Widget driverMapPreview() => _driver(const MapPage());
 
@@ -137,6 +155,7 @@ Widget previewApp(Widget child) => MultiRepositoryProvider(
     RepositoryProvider<VehicleRepository>(create: (_) => _Vehicles()),
     RepositoryProvider<AlertRepository>(create: (_) => _Alerts()),
     RepositoryProvider<GeofenceRepository>(create: (_) => _Geofences()),
+    RepositoryProvider<UserRepository>(create: (_) => _Users()),
   ],
   child: MultiBlocProvider(
     providers: [
@@ -145,6 +164,7 @@ Widget previewApp(Widget child) => MultiRepositoryProvider(
       ),
       BlocProvider(create: (c) => GeofencesCubit(c.read<GeofenceRepository>())..load()),
       BlocProvider(create: (c) => AlertsCubit(c.read<AlertRepository>())..load()),
+      BlocProvider(create: (c) => UsersCubit(c.read<UserRepository>())),
     ],
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -176,6 +196,57 @@ class _Auth implements AuthRepository {
   Future<void> login(String email, String password) async {}
   @override
   Future<void> logout() async {}
+  @override
+  Future<void> changePassword({required String current, required String next}) async {}
+}
+
+class _Users implements UserRepository {
+  @override
+  Future<List<AppUser>> list() async => const [
+    AppUser(
+      id: 2,
+      email: 'ana.perez@transportes-ejemplo.cl',
+      name: 'Ana Pérez',
+      isAdmin: false,
+      vehicleId: 1,
+      active: true,
+    ),
+    AppUser(
+      id: 3,
+      email: 'bruno@ejemplo.cl',
+      name: 'Bruno Soto',
+      isAdmin: false,
+      vehicleId: null,
+      active: false,
+    ),
+    AppUser(
+      id: 1,
+      email: 'carla@ejemplo.cl',
+      name: 'Carla Díaz',
+      isAdmin: true,
+      vehicleId: null,
+      active: true,
+    ),
+  ];
+  @override
+  Future<AppUser> create({
+    required String email,
+    required String name,
+    required String password,
+    required bool isAdmin,
+    required int? vehicleId,
+  }) async => AppUser(
+    id: 9,
+    email: email,
+    name: name,
+    isAdmin: isAdmin,
+    vehicleId: vehicleId,
+    active: true,
+  );
+  @override
+  Future<AppUser> update(AppUser user) async => user;
+  @override
+  Future<void> resetPassword(int id, String password) async {}
 }
 
 class _Vehicles implements VehicleRepository {
@@ -261,6 +332,7 @@ class _Alerts implements AlertRepository {
       type: AlertType.noSignal,
       vehicleId: 3,
       message: 'KLPR67 sin señal hace 5 min',
+      occurredAt: _date,
       createdAt: _date,
     ),
     Alert(
@@ -268,6 +340,7 @@ class _Alerts implements AlertRepository {
       type: AlertType.overspeed,
       vehicleId: 1,
       message: 'BBCL23 superó su límite de velocidad: 96 km/h de un máximo de 80 km/h',
+      occurredAt: _date,
       createdAt: _date,
     ),
     Alert(
@@ -275,6 +348,8 @@ class _Alerts implements AlertRepository {
       type: AlertType.geofenceExit,
       vehicleId: 2,
       message: 'FGHJ45 salió de Bodega central',
+      // Su GPS estuvo sin conexión.
+      occurredAt: _date.subtract(const Duration(hours: 4)),
       createdAt: _date,
     ),
     Alert(
@@ -282,6 +357,7 @@ class _Alerts implements AlertRepository {
       type: AlertType.geofenceEnter,
       vehicleId: 2,
       message: 'FGHJ45 entró a Bodega central',
+      occurredAt: _date,
       createdAt: _date,
       acknowledgedAt: _date,
     ),

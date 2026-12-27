@@ -73,3 +73,53 @@ Future<bool> confirm(
       ),
     ) ??
     false;
+
+/// Un campo de contraseña que se puede mostrar u ocultar.
+class PasswordField extends StatefulWidget {
+  const PasswordField({
+    super.key,
+    required this.controller,
+    required this.label,
+    required this.autofillHint,
+    required this.validator,
+    this.errorText,
+    this.textInputAction = TextInputAction.done,
+    this.onFieldSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String autofillHint;
+  final FormFieldValidator<String> validator;
+  final String? errorText;
+  final TextInputAction textInputAction;
+  final ValueChanged<String>? onFieldSubmitted;
+
+  @override
+  State<PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<PasswordField> {
+  bool _hidden = true;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    controller: widget.controller,
+    decoration: InputDecoration(
+      labelText: widget.label,
+      prefixIcon: const Icon(Icons.lock_outline),
+      errorMaxLines: 3,
+      suffixIcon: IconButton(
+        tooltip: _hidden ? 'Mostrar contraseña' : 'Ocultar contraseña',
+        icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off),
+        onPressed: () => setState(() => _hidden = !_hidden),
+      ),
+    ),
+    obscureText: _hidden,
+    textInputAction: widget.textInputAction,
+    autofillHints: [widget.autofillHint],
+    onFieldSubmitted: widget.onFieldSubmitted,
+    forceErrorText: widget.errorText,
+    validator: widget.validator,
+  );
+}

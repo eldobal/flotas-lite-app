@@ -7,7 +7,7 @@ import '../../../core/list_cubit.dart';
 import '../../../core/session/access.dart';
 import '../../../core/widgets/async_list.dart';
 import '../../../core/widgets/visible_builder.dart';
-import '../../auth/presentation/logout_button.dart';
+import '../../auth/presentation/account_menu.dart';
 import '../domain/vehicle.dart';
 import 'fleet_cubit.dart';
 import 'plate.dart';
@@ -22,7 +22,7 @@ class VehiclesPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final access = context.watch<Access>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Vehículos'), actions: const [LogoutButton()]),
+      appBar: AppBar(title: const Text('Vehículos'), actions: const [AccountMenu()]),
       floatingActionButton: !access.isAdmin
           ? null
           : FloatingActionButton(

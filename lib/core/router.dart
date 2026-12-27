@@ -3,9 +3,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/alerts/presentation/alerts_page.dart';
+import '../features/auth/presentation/change_password_page.dart';
 import '../features/auth/presentation/login_page.dart';
 import '../features/geofences/presentation/geofence_editor_page.dart';
 import '../features/geofences/presentation/geofences_page.dart';
+import '../features/users/presentation/user_form_page.dart';
+import '../features/users/presentation/users_page.dart';
 import '../features/vehicles/domain/trip.dart';
 import '../features/vehicles/presentation/map_page.dart';
 import '../features/vehicles/presentation/route_page.dart';
@@ -26,6 +29,7 @@ GoRouter createRouter(SessionManager session, {DateTime Function() now = DateTim
     if (atLogin) return '/map';
     final adminOnly =
         state.matchedLocation.startsWith('/geofences') ||
+        state.matchedLocation.startsWith('/users') ||
         state.matchedLocation == '/vehicles/new' ||
         state.matchedLocation.endsWith('/edit');
     return adminOnly && !session.access!.isAdmin ? '/map' : null;
@@ -88,6 +92,13 @@ GoRouter createRouter(SessionManager session, {DateTime Function() now = DateTim
           path: r'/geofences/:id(\d+)/edit',
           builder: (_, state) => GeofenceEditorPage(id: _id(state)),
         ),
+        GoRoute(path: '/users', builder: (_, _) => const UsersPage()),
+        GoRoute(path: '/users/new', builder: (_, _) => const UserFormPage()),
+        GoRoute(
+          path: r'/users/:id(\d+)/edit',
+          builder: (_, state) => UserFormPage(id: _id(state)),
+        ),
+        GoRoute(path: '/password', builder: (_, _) => const ChangePasswordPage()),
       ],
     ),
   ],

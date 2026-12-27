@@ -2,6 +2,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../config.dart';
+
 /// Colores de lo que se dibuja sobre el mapa. No salen del tema porque el mapa es claro también en modo oscuro.
 abstract final class MapColors {
   static const route = Color(0xFF00704A);
@@ -56,13 +58,9 @@ class AppMap extends StatefulWidget {
 
 class _AppMapState extends State<AppMap> {
   /// Una sola vez por mapa: cada TileLayer abre su propio cliente HTTP y solo cierra el último.
-  // shortcut: servidores públicos de OSM, solo para desarrollo; en producción, contratar un proveedor.
   late final Widget _tiles = ColorFiltered(
     colorFilter: _soften,
-    child: TileLayer(
-      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      userAgentPackageName: 'cl.baldovinos.flotas',
-    ),
+    child: TileLayer(urlTemplate: mapTiles, userAgentPackageName: 'cl.baldovinos.flotas'),
   );
 
   @override
@@ -88,10 +86,7 @@ class _AppMapState extends State<AppMap> {
     children: [
       _tiles,
       ...widget.children,
-      SimpleAttributionLayer.singleLink(
-        text: '© OpenStreetMap contributors',
-        alignment: Alignment.bottomLeft,
-      ),
+      SimpleAttributionLayer.singleLink(text: mapAttribution, alignment: Alignment.bottomLeft),
     ],
   );
 }

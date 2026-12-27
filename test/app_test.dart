@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flotas_lite_app/app.dart';
+import 'package:flotas_lite_app/core/format.dart';
 import 'package:flotas_lite_app/core/live/live_client.dart';
 import 'package:flotas_lite_app/core/network/api_exception.dart';
 import 'package:flotas_lite_app/core/router.dart';
@@ -12,6 +13,7 @@ import 'package:flotas_lite_app/features/alerts/domain/alert.dart';
 import 'package:flotas_lite_app/features/alerts/domain/alert_repository.dart';
 import 'package:flotas_lite_app/features/auth/domain/auth_repository.dart';
 import 'package:flotas_lite_app/features/geofences/domain/geofence_repository.dart';
+import 'package:flotas_lite_app/features/users/domain/user_repository.dart';
 import 'package:flotas_lite_app/features/vehicles/domain/trip.dart';
 import 'package:flotas_lite_app/features/vehicles/domain/vehicle.dart';
 import 'package:flotas_lite_app/features/vehicles/domain/vehicle_repository.dart';
@@ -62,6 +64,20 @@ class FakeAuth implements AuthRepository {
 
   @override
   Future<void> logout() async => session.set(loggedIn: false);
+
+  ApiException? failure;
+
+  /// Lo que recibió el servidor en cada cambio de clave.
+  final changes = <(String, String)>[];
+  Completer<void>? holdChange;
+
+  @override
+  Future<void> changePassword({required String current, required String next}) async {
+    changes.add((current, next));
+    await holdChange?.future;
+    if (failure case final f?) throw f;
+    if (session.isLoggedIn) await logout();
+  }
 }
 
 void main() {
@@ -69,6 +85,8 @@ void main() {
   late FakeVehicles vehicles;
   late FakeAlerts alerts;
   late FakeGeofences geofences;
+  late FakeUsers users;
+  late FakeAuth auth;
   late MockLive live;
 
   late ValueNotifier<bool> offline;
@@ -79,6 +97,8 @@ void main() {
     vehicles = FakeVehicles()..onList = () async => [vehicle(1, 'AAAA11')];
     alerts = FakeAlerts()..onList = (_) async => [alert(1), alert(2)];
     geofences = FakeGeofences();
+    users = FakeUsers();
+    auth = FakeAuth(session);
     live = MockLive();
     offline = ValueNotifier(false);
     now = noon;
@@ -90,7 +110,8 @@ void main() {
       MultiRepositoryProvider(
         providers: [
           RepositoryProvider<LiveClient>.value(value: live),
-          RepositoryProvider<AuthRepository>(create: (_) => FakeAuth(session)),
+          RepositoryProvider<AuthRepository>.value(value: auth),
+          RepositoryProvider<UserRepository>.value(value: users),
           RepositoryProvider<VehicleRepository>.value(value: vehicles),
           RepositoryProvider<AlertRepository>.value(value: alerts),
           RepositoryProvider<GeofenceRepository>.value(value: geofences),
@@ -116,7 +137,9 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
     verify(() => live.start()).called(1);
 
-    await tester.tap(find.byTooltip('Cerrar sesión'));
+    await tester.tap(find.byTooltip('Cuenta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cerrar sesión'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Cerrar sesión'));
     await tester.pumpAndSettle();
@@ -525,6 +548,39 @@ void main() {
     expect(find.text('Este vehículo aún no tiene historial.'), findsOneWidget);
   });
 
+  testWidgets('la que reconoce otra persona sale de pendientes y del contador', (tester) async {
+    session.isLoggedIn = true;
+    await pumpApp(tester);
+    await tester.tap(find.text('Alertas'));
+    await tester.pumpAndSettle();
+    alerts.live.add(alert(2, open: false));
+    await tester.pumpAndSettle();
+    expect(find.text('Alerta 2'), findsNothing);
+    expect(find.descendant(of: find.byType(Badge), matching: find.text('1')), findsOneWidget);
+    await tester.tap(find.text('Todas'));
+    await tester.pumpAndSettle();
+    final tile = find.ancestor(of: find.text('Alerta 2'), matching: find.byType(Card));
+    expect(find.descendant(of: tile, matching: find.byIcon(Icons.check)), findsOneWidget);
+  });
+
+  testWidgets('una alerta que llegó tarde dice cuándo pasó y cuándo llegó', (tester) async {
+    session.isLoggedIn = true;
+    alerts.onList = (_) async => [
+      alert(3, delay: const Duration(hours: 4)),
+      alert(2, delay: const Duration(days: 2)),
+      alert(1, delay: const Duration(seconds: 3)),
+    ];
+    await pumpApp(tester);
+    await tester.tap(find.text('Alertas'));
+    await tester.pumpAndSettle();
+    final context = tester.element(find.text('Alerta 1'));
+    final happened = formatDateTime(context, noon.subtract(const Duration(hours: 4)));
+    expect(find.text('$happened\nLlegó a las ${formatTime(context, noon)}'), findsOneWidget);
+    // De otro día, con la fecha.
+    expect(find.textContaining('Llegó el ${formatDateTime(context, noon)}'), findsOneWidget);
+    expect(find.textContaining('Llegó'), findsNWidgets(2));
+  });
+
   testWidgets('una alerta sin señal llega en vivo con su ícono y se reconoce', (tester) async {
     session.isLoggedIn = true;
     await pumpApp(tester);
@@ -779,6 +835,9 @@ void main() {
         '/geofences',
         '/geofences/new',
         '/geofences/1/edit',
+        '/users',
+        '/users/new',
+        '/users/1/edit',
       ]) {
         router.go('/vehicles');
         await tester.pumpAndSettle();
@@ -787,6 +846,35 @@ void main() {
         expect(router.state.uri.path, '/map', reason: path);
       }
       expect(geofences.listed, 0);
+    });
+
+    testWidgets('deja de ver pendiente la que reconoce un administrador', (tester) async {
+      enter(const Access.driver(1));
+      await pumpApp(tester);
+      await tester.tap(find.text('Alertas'));
+      await tester.pumpAndSettle();
+      alerts.live.add(alert(2, open: false));
+      await tester.pumpAndSettle();
+      expect(find.text('Pendiente'), findsOneWidget);
+    });
+
+    testWidgets('en el menú Cuenta no ve Usuarios, y al cambiar el rol se cierra', (tester) async {
+      session.isLoggedIn = true;
+      await pumpApp(tester);
+      await tester.tap(find.byTooltip('Cuenta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Usuarios'), findsOneWidget);
+
+      session.access = const Access.driver(1);
+      await tester.pumpAndSettle();
+      expect(find.text('Cambiar clave'), findsNothing);
+
+      await tester.tap(find.byTooltip('Cuenta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Usuarios'), findsNothing);
+      await tester.tap(find.text('Cambiar clave'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clave actual'), findsOneWidget);
     });
 
     testWidgets('sin vehículo se le explica, salvo que falle la carga', (tester) async {
@@ -1603,6 +1691,265 @@ void main() {
         expect(find.byType(Slider), findsNothing);
         expect(forward, findsNothing);
       });
+    });
+  });
+
+  group('clave propia', () {
+    const notice = 'Clave cambiada. Entra con la nueva.';
+    const next = 'una clave larga';
+
+    Future<void> fill(WidgetTester tester, {String repeated = next}) async {
+      session.isLoggedIn = true;
+      await pumpApp(tester);
+      await tester.tap(find.byTooltip('Cuenta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cambiar clave'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(0), 'actual');
+      await tester.enterText(find.byType(TextFormField).at(1), next);
+      await tester.enterText(find.byType(TextFormField).at(2), repeated);
+      await tester.tap(find.text('Guardar'));
+    }
+
+    testWidgets('al cambiarla se vuelve a entrar con la nueva', (tester) async {
+      await fill(tester);
+      await tester.pumpAndSettle();
+      expect(auth.changes, [('actual', next)]);
+      expect(find.text('Iniciar sesión'), findsOneWidget);
+      expect(find.text(notice), findsOneWidget);
+    });
+
+    testWidgets('avisa igual si la sesión se cierra antes de la respuesta', (tester) async {
+      auth.holdChange = Completer();
+      await fill(tester);
+      await tester.pump();
+      session.set(loggedIn: false);
+      await tester.pumpAndSettle();
+      expect(find.text('Iniciar sesión'), findsOneWidget);
+      auth.holdChange!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(notice), findsOneWidget);
+    });
+
+    testWidgets('si las nuevas no coinciden, no se envía', (tester) async {
+      await fill(tester, repeated: 'otra clave larga');
+      await tester.pumpAndSettle();
+      expect(find.text('Las claves no coinciden'), findsOneWidget);
+      expect(auth.changes, isEmpty);
+    });
+
+    for (final (name, failure, message) in [
+      (
+        'la actual está mal',
+        const ApiException('Revisa', fieldErrors: {'currentPassword': 'no es tu clave actual'}),
+        'no es tu clave actual',
+      ),
+      (
+        'hubo muchos intentos',
+        const ApiException('Demasiados intentos fallidos: espera 15 minutos', status: 429),
+        'Demasiados intentos fallidos: espera 15 minutos',
+      ),
+      ('no hay conexión', noConnection, noConnection.message),
+    ]) {
+      testWidgets('si $name, lo dice y la sesión sigue', (tester) async {
+        auth.failure = failure;
+        await fill(tester);
+        await tester.pumpAndSettle();
+        expect(find.text(message), findsOneWidget);
+        expect(find.text('Clave actual'), findsOneWidget);
+        expect(session.isLoggedIn, isTrue);
+      });
+    }
+  });
+
+  group('usuarios', () {
+    Future<void> openList(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      session.isLoggedIn = true;
+      await pumpApp(tester);
+      await tester.tap(find.byTooltip('Cuenta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Usuarios'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tap(WidgetTester tester, Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openNew(WidgetTester tester) async {
+      await openList(tester);
+      await tap(tester, find.byTooltip('Nuevo usuario'));
+      await tester.enterText(find.byType(TextFormField).at(0), 'ana@ejemplo.cl');
+      await tester.enterText(find.byType(TextFormField).at(1), 'Ana Pérez');
+      await tester.enterText(find.byType(TextFormField).at(2), 'una clave larga');
+    }
+
+    Future<void> chooseVehicle(WidgetTester tester, String label) async {
+      await tap(tester, find.byType(DropdownButtonFormField<int?>));
+      await tap(tester, find.text(label).last);
+    }
+
+    testWidgets('la lista muestra rol y vehículo, y vuelve al mapa', (tester) async {
+      users.items = [
+        driver(5, 'Ana Pérez', vehicleId: 1),
+        driver(6, 'Bruno Soto'),
+        driver(7, 'Carla Díaz', active: false),
+        driver(8, 'Diego Paz', vehicleId: 77),
+      ];
+      await openList(tester);
+      expect(find.text('persona5@ejemplo.cl'), findsOneWidget);
+      expect(find.text('Conductor · AAAA11'), findsOneWidget);
+      expect(find.text('Conductor · Sin vehículo'), findsOneWidget);
+      expect(find.text('Conductor · Sin vehículo · Desactivado'), findsOneWidget);
+      // Tiene un vehículo que la app no conoce: no se dice que no tiene.
+      expect(find.text('Conductor'), findsOneWidget);
+      await tap(tester, find.byType(BackButton));
+      expect(find.byType(NavigationBar), findsOneWidget);
+    });
+
+    testWidgets('sin conexión lo dice y deja reintentar', (tester) async {
+      users.failure = noConnection;
+      await openList(tester);
+      expect(find.text(noConnection.message), findsOneWidget);
+      users
+        ..failure = null
+        ..items = [driver(5, 'Ana Pérez')];
+      await tap(tester, find.text('Reintentar'));
+      expect(find.text('Ana Pérez'), findsOneWidget);
+    });
+
+    testWidgets('crear un conductor con vehículo; un error conserva lo escrito', (tester) async {
+      vehicles.onList = () async => [
+        vehicle(1, 'AAAA11'),
+        vehicle(2, 'BBBB22').copyWith(active: false),
+      ];
+      await openNew(tester);
+      await tap(tester, find.byType(DropdownButtonFormField<int?>));
+      expect(find.textContaining('BBBB22'), findsNothing);
+      await tap(tester, find.text('AAAA11 · Camión 1').last);
+
+      await tester.enterText(find.byType(TextFormField).at(2), 'a' * 11);
+      await tap(tester, find.text('Guardar'));
+      expect(find.text('Usa al menos 12 caracteres'), findsOneWidget);
+      expect(users.items, isEmpty);
+      await tester.enterText(find.byType(TextFormField).at(2), 'una clave larga');
+
+      for (final failure in [
+        const ApiException('Ya existe un usuario', status: 409),
+        noConnection,
+      ]) {
+        users.failure = failure;
+        await tap(tester, find.text('Guardar'));
+        expect(find.text(failure.message), findsOneWidget);
+        expect(find.text('Ana Pérez'), findsOneWidget);
+      }
+
+      users.failure = null;
+      await tap(tester, find.text('Guardar'));
+      expect(find.text('Conductor · AAAA11'), findsOneWidget);
+      expect(users.passwords.values, ['una clave larga']);
+    });
+
+    testWidgets('un administrador se guarda sin vehículo aunque se hubiera elegido', (
+      tester,
+    ) async {
+      await openNew(tester);
+      await chooseVehicle(tester, 'AAAA11 · Camión 1');
+      await tap(tester, find.text('Administrador'));
+      expect(find.byType(DropdownButtonFormField<int?>), findsNothing);
+      await tap(tester, find.text('Guardar'));
+      expect((users.items.single.isAdmin, users.items.single.vehicleId), (true, null));
+    });
+
+    testWidgets('editar cambia el vehículo, sin reactivar lo que otra persona desactivó', (
+      tester,
+    ) async {
+      vehicles.onList = () async => [vehicle(1, 'AAAA11'), vehicle(2, 'BBBB22')];
+      users.items = [driver(5, 'Ana Pérez', vehicleId: 1)];
+      await openList(tester);
+      await tap(tester, find.text('Ana Pérez'));
+      expect(find.text('persona5@ejemplo.cl'), findsOneWidget);
+      await chooseVehicle(tester, 'BBBB22 · Camión 2');
+      users.items = [driver(5, 'Ana Pérez', vehicleId: 1, active: false)];
+      await tap(tester, find.text('Guardar'));
+      expect(users.items, [driver(5, 'Ana Pérez', vehicleId: 2, active: false)]);
+      expect(find.text('Conductor · BBBB22 · Desactivado'), findsOneWidget);
+    });
+
+    for (final (name, load) in [
+      ('está desactivado', () async => [vehicle(1, 'AAAA11').copyWith(active: false)]),
+      ('no se pudo cargar', () async => throw noConnection),
+    ]) {
+      testWidgets('editar conserva el vehículo asignado si $name', (tester) async {
+        vehicles.onList = load;
+        users.items = [driver(5, 'Ana Pérez', vehicleId: 1)];
+        await openList(tester);
+        await tap(tester, find.text('Ana Pérez'));
+        await tester.enterText(find.byType(TextFormField).at(1), 'Ana P.');
+        await tap(tester, find.text('Guardar'));
+        expect(users.items, [driver(5, 'Ana P.', vehicleId: 1)]);
+      });
+    }
+
+    testWidgets('quitarse el rol propio muestra el mensaje del servidor', (tester) async {
+      users.items = [driver(5, 'Ana Pérez')];
+      await openList(tester);
+      await tap(tester, find.text('Ana Pérez'));
+      users.failure = const ApiException('No puedes quitarte el rol', status: 409);
+      await tap(tester, find.text('Guardar'));
+      expect(find.text('No puedes quitarte el rol'), findsOneWidget);
+    });
+
+    testWidgets('abrir la edición sin pasar por la lista no crea otro usuario', (tester) async {
+      session.isLoggedIn = true;
+      users.items = [driver(5, 'Ana Pérez')];
+      await pumpApp(tester);
+      final router = GoRouter.of(tester.element(find.byType(NavigationBar)))..go('/users/5/edit');
+      await tester.pumpAndSettle();
+      expect(find.text('Ana Pérez'), findsOneWidget);
+      router.go('/users/404/edit');
+      await tester.pumpAndSettle();
+      expect(find.text('No existe ese usuario.'), findsOneWidget);
+    });
+
+    testWidgets('desactivar pregunta; reactivar no', (tester) async {
+      users.items = [driver(5, 'Ana Pérez', vehicleId: 1)];
+      await openList(tester);
+      await tap(tester, find.text('Desactivar'));
+      expect(find.text('Desactivar a Ana Pérez'), findsOneWidget);
+      await tap(tester, find.text('Cancelar'));
+      expect(users.items.single.active, isTrue);
+
+      await tap(tester, find.text('Desactivar'));
+      await tap(tester, find.widgetWithText(FilledButton, 'Desactivar'));
+      expect(users.items, [driver(5, 'Ana Pérez', vehicleId: 1, active: false)]);
+      await tap(tester, find.text('Reactivar'));
+      expect(users.items, [driver(5, 'Ana Pérez', vehicleId: 1)]);
+    });
+
+    testWidgets('restablecer una clave: tras un error se puede reintentar', (tester) async {
+      users.items = [driver(5, 'Ana Pérez')];
+      await openList(tester);
+      await tap(tester, find.text('Ana Pérez'));
+      await tap(tester, find.text('Restablecer clave'));
+      final field = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(field, 'una clave larga');
+      users.failure = const ApiException('El servidor respondió con un error (500).', status: 500);
+      await tap(tester, find.text('Restablecer'));
+      expect(find.text('El servidor respondió con un error (500).'), findsOneWidget);
+      expect(users.passwords, isEmpty);
+
+      users.failure = null;
+      await tap(tester, find.text('Restablecer'));
+      expect(users.passwords, {5: 'una clave larga'});
+      expect(find.text('Clave cambiada. Entrégasela a Ana Pérez.'), findsOneWidget);
     });
   });
 }

@@ -15,6 +15,10 @@ void main() {
     'geocercas': geofencesPreview,
     'editor de geocerca': geofenceEditorPreview,
     'alertas': alertsPreview,
+    'cambiar clave': changePasswordPreview,
+    'usuarios': usersPreview,
+    'nuevo usuario': userFormPreview,
+    'editar usuario': userEditPreview,
     'mapa del conductor': driverMapPreview,
     'vehículos del conductor': driverVehiclesPreview,
     'detalle del conductor': driverDetailPreview,
@@ -51,7 +55,9 @@ void main() {
 
   testWidgets('el diálogo de confirmación entra en la pantalla con letra grande', (tester) async {
     await pump(tester, vehiclesPreview(), textScale: 1.5);
-    await tester.tap(find.byTooltip('Cerrar sesión'));
+    await tester.tap(find.byTooltip('Cuenta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cerrar sesión'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
   });
@@ -89,6 +95,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Reconocer 3 alertas'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Reconocer').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('restablecer una clave entra en la pantalla con letra grande', (tester) async {
+    await pump(tester, userEditPreview(), textScale: 1.5);
+    await tester.ensureVisible(find.text('Restablecer clave'));
+    await tester.tap(find.text('Restablecer clave'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Restablecer').hitTestable(), findsOneWidget);
   });
 
   testWidgets('generar una clave entra en la pantalla con letra grande', (tester) async {

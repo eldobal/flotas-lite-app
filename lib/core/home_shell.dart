@@ -8,6 +8,8 @@ import '../features/alerts/domain/alert_repository.dart';
 import '../features/alerts/presentation/alerts_cubit.dart';
 import '../features/geofences/domain/geofence_repository.dart';
 import '../features/geofences/presentation/geofences_cubit.dart';
+import '../features/users/domain/user_repository.dart';
+import '../features/users/presentation/users_cubit.dart';
 import '../features/vehicles/domain/vehicle_repository.dart';
 import '../features/vehicles/presentation/fleet_cubit.dart';
 import 'live/live_client.dart';
@@ -80,6 +82,8 @@ class _SessionScopeState extends State<SessionScope> {
       ),
       BlocProvider(create: (c) => GeofencesCubit(c.read<GeofenceRepository>())..load()),
       BlocProvider(lazy: false, create: (c) => AlertsCubit(c.read<AlertRepository>())..load()),
+      // Sin cargar: solo sus pantallas lo usan, y piden la lista al abrirse.
+      BlocProvider(create: (c) => UsersCubit(c.read<UserRepository>())),
     ],
     child: RepositoryProvider.value(value: _access, child: widget.child),
   );

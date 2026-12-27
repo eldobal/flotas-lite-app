@@ -4,12 +4,17 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flotas_lite_app/core/live/live_client.dart';
 import 'package:flotas_lite_app/features/alerts/data/alert_repository_impl.dart';
+import 'package:flotas_lite_app/features/auth/data/auth_repository_impl.dart';
+import 'package:flotas_lite_app/features/users/data/user_repository_impl.dart';
+import 'package:flotas_lite_app/core/session/session_manager.dart';
 import 'package:flotas_lite_app/features/vehicles/data/vehicle_repository_impl.dart';
 import 'package:flotas_lite_app/core/network/api_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockLive extends Mock implements LiveClient {}
+
+class MockSession extends Mock implements SessionManager {}
 
 /// Responde con [respond] y guarda lo que recibió.
 class FakeServer implements HttpClientAdapter {
@@ -103,6 +108,112 @@ void main() {
     expect(sent, endsWith('Z'));
     expect(DateTime.parse(sent).isAtSameMomentAs(from), isTrue);
     expect(request.queryParameters['to'], endsWith('Z'));
+  });
+
+  test('cambiar la clave propia cierra la sesión solo si el servidor la cambió', () async {
+    final session = MockSession();
+    when(session.logout).thenAnswer((_) async {});
+    final auth = AuthRepositoryImpl(session, dio);
+    server.respond = (_) => (
+      400,
+      {
+        'errors': {'currentPassword': 'no es tu clave actual'},
+      },
+    );
+    await expectLater(
+      auth.changePassword(current: 'otra', next: ' clave nueva larga '),
+      throwsA(
+        isA<ApiException>().having((e) => e.fieldErrors, 'campos', {
+          'currentPassword': 'no es tu clave actual',
+        }),
+      ),
+    );
+    verifyNever(session.logout);
+
+    server.respond = (_) => (204, null);
+    await auth.changePassword(current: 'actual', next: ' clave nueva larga ');
+    final request = server.requests.last;
+    expect((request.method, request.path), ('PUT', '/api/auth/password'));
+    // Los espacios son parte de la clave.
+    expect(request.data, {'currentPassword': 'actual', 'newPassword': ' clave nueva larga '});
+    verify(session.logout).called(1);
+  });
+
+  group('usuarios', () {
+    const ana = {
+      'id': 5,
+      'email': 'ana@ejemplo.cl',
+      'name': 'Ana',
+      'role': 'DRIVER',
+      'vehicleId': 3,
+      'active': true,
+    };
+    late UserRepositoryImpl users;
+    setUp(() => users = UserRepositoryImpl(dio));
+
+    test('se listan, se crean y se editan con los campos de la API', () async {
+      server.respond = (_) => (
+        200,
+        [
+          ana,
+          {...ana, 'id': 1, 'role': 'ADMIN', 'vehicleId': null},
+        ],
+      );
+      final list = await users.list();
+      expect(
+        [for (final u in list) (u.id, u.isAdmin, u.vehicleId)],
+        [(5, false, 3), (1, true, null)],
+      );
+
+      server.respond = (_) => (200, ana);
+      await users.create(
+        email: 'ana@ejemplo.cl',
+        name: 'Ana',
+        password: 'una clave larga',
+        isAdmin: false,
+        vehicleId: 3,
+      );
+      expect((server.requests.last.method, server.requests.last.path), ('POST', '/api/users'));
+      expect(server.requests.last.data, {
+        'email': 'ana@ejemplo.cl',
+        'name': 'Ana',
+        'password': 'una clave larga',
+        'role': 'DRIVER',
+        'vehicleId': 3,
+      });
+
+      await users.update(list.last);
+      expect((server.requests.last.method, server.requests.last.path), ('PUT', '/api/users/1'));
+      expect(server.requests.last.data, {
+        'name': 'Ana',
+        'role': 'ADMIN',
+        'vehicleId': null,
+        'active': true,
+      });
+    });
+
+    test('restablecer la clave propia explica dónde cambiarla', () async {
+      server.respond = (_) => (204, null);
+      await users.resetPassword(5, 'una clave larga');
+      final request = server.requests.single;
+      expect((request.method, request.path), ('PUT', '/api/users/5/password'));
+      expect(request.data, {'password': 'una clave larga'});
+
+      server.respond = (_) => (409, {'detail': 'PUT /api/auth/password'});
+      await expectLater(
+        users.resetPassword(1, 'una clave larga'),
+        throwsA(isA<ApiException>().having((e) => e.message, 'mensaje', contains('menú Cuenta'))),
+      );
+    });
+
+    test('un correo repetido muestra el mensaje del servidor', () async {
+      server.respond = (_) =>
+          (409, {'detail': 'Ya existe un usuario con el correo ana@ejemplo.cl'});
+      await expectLater(
+        users.create(email: '', name: '', password: '', isAdmin: true, vehicleId: null),
+        throwsA(isA<ApiException>().having((e) => e.message, 'mensaje', startsWith('Ya existe'))),
+      );
+    });
   });
 
   group('recorrido', () {
