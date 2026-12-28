@@ -47,6 +47,10 @@ android {
 
     buildTypes {
         release {
+            // Lo mismo que activa Flutter por su cuenta, a la vista.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // Sin key.properties se firma con la clave de depuración: sirve para probar, no para publicar.
             signingConfig = signingConfigs.getByName(if (keyFile.exists()) "release" else "debug")
         }
