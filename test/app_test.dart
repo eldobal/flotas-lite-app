@@ -1089,6 +1089,72 @@ void main() {
       expect(find.text('Avisa al entrar y al salir'), findsOneWidget);
     });
 
+    testWidgets('las esquinas se quitan de a una, la última o todas', (tester) async {
+      await openList(tester);
+      await tester.tap(find.byTooltip('Nueva geocerca'));
+      await tester.pumpAndSettle();
+      await draw(tester);
+
+      await tester.tap(corners().first);
+      await tester.pumpAndSettle();
+      expect(corners(), findsNWidgets(2));
+      await tester.tap(find.byTooltip('Quitar el último punto'));
+      await tester.pumpAndSettle();
+      expect(corners(), findsOneWidget);
+      await tester.tap(find.byTooltip('Borrar el dibujo'));
+      await tester.pumpAndSettle();
+      expect(corners(), findsNothing);
+    });
+
+    testWidgets('los avisos se eligen, y un dibujo inválido se explica', (tester) async {
+      await openList(tester);
+      await tester.tap(find.byTooltip('Nueva geocerca'));
+      await tester.pumpAndSettle();
+      await draw(tester);
+      await tester.tap(find.text('Continuar'));
+      await tester.pumpAndSettle();
+      geofences.failure = const ApiException('Revisa', fieldErrors: {'area': 'se cruza'});
+      await tapSave(tester, 'Bodega');
+      expect(find.text('Corrige el dibujo: se cruza'), findsOneWidget);
+
+      geofences.failure = null;
+      await tester.tap(find.text('Avisar al entrar'));
+      await tester.tap(find.text('Avisar al salir'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin avisos'), findsOneWidget);
+      final saved = geofences.items.single;
+      expect((saved.alertOnEnter, saved.alertOnExit), (false, false));
+    });
+
+    testWidgets('desactivar pregunta; reactivar no', (tester) async {
+      await geofences.create(
+        name: 'Bodega',
+        boundary: const [LatLng(-33.4, -70.6), LatLng(-33.4, -70.5), LatLng(-33.5, -70.5)],
+        alertOnEnter: true,
+        alertOnExit: false,
+      );
+      await openList(tester);
+      expect(find.text('Avisa al entrar'), findsOneWidget);
+      await tester.tap(find.text('Desactivar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(geofences.items.single.active, isTrue);
+
+      await tester.tap(find.text('Desactivar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Desactivar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Desactivada'), findsOneWidget);
+      expect(geofences.items.single.active, isFalse);
+
+      await tester.tap(find.text('Reactivar'));
+      await tester.pumpAndSettle();
+      expect(geofences.items.single.active, isTrue);
+    });
+
     testWidgets('editar no reactiva la que otra persona desactivó', (tester) async {
       await geofences.create(
         name: 'Bodega',

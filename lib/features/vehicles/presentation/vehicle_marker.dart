@@ -11,7 +11,11 @@ import 'plate.dart';
 /// límite de velocidad.
 Marker vehicleMarker(Vehicle vehicle, {required DateTime now, VoidCallback? onTap}) {
   final position = vehicle.lastPosition!;
-  final silent = vehicle.silenceAt(now) != null;
+  final (label, color) = switch (vehicle) {
+    _ when vehicle.silenceAt(now) != null => ('${vehicle.plate}, sin señal', MapColors.noSignal),
+    _ when vehicle.isSpeeding => ('${vehicle.plate}, exceso de velocidad', MapColors.danger),
+    _ => (vehicle.plate, MapColors.route),
+  };
   return Marker(
     key: ValueKey(vehicle.id),
     point: position.point,
@@ -21,11 +25,7 @@ Marker vehicleMarker(Vehicle vehicle, {required DateTime now, VoidCallback? onTa
     child: RepaintBoundary(
       child: Semantics(
         button: onTap != null,
-        label: silent
-            ? '${vehicle.plate}, sin señal'
-            : vehicle.isSpeeding
-            ? '${vehicle.plate}, exceso de velocidad'
-            : vehicle.plate,
+        label: label,
         excludeSemantics: true,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -33,14 +33,7 @@ Marker vehicleMarker(Vehicle vehicle, {required DateTime now, VoidCallback? onTa
           child: Stack(
             alignment: Alignment.center,
             children: [
-              HeadingDisc(
-                position.heading,
-                color: silent
-                    ? MapColors.noSignal
-                    : vehicle.isSpeeding
-                    ? MapColors.danger
-                    : MapColors.route,
-              ),
+              HeadingDisc(position.heading, color: color),
               Align(
                 alignment: Alignment.bottomCenter,
                 child: FittedBox(child: VehiclePlate(vehicle.plate, size: 12)),

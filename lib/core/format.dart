@@ -31,11 +31,11 @@ String formatSpeed(double? kmh) => kmh == null ? 'Sin velocidad' : '${kmh.round(
 /// El tiempo sigue a [_elapsed]: "3 h", "2 días".
 /// Sin conexión la app no sabe si el GPS sigue enviando, así que dice "Sin datos".
 String formatSilence(Duration silence, {required bool offline, bool since = false}) {
-  final what = offline
-      ? 'Sin datos desde'
-      : since
-      ? 'Sin señal desde'
-      : 'Sin señal';
+  final what = switch ((offline, since)) {
+    (true, _) => 'Sin datos desde',
+    (false, true) => 'Sin señal desde',
+    (false, false) => 'Sin señal',
+  };
   return '$what hace ${_elapsed(silence)}';
 }
 

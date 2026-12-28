@@ -15,12 +15,23 @@ jobs:
     env:
       TZ: America/Santiago # Con cambio de hora: hay pruebas de días de 23 y 25 horas.
     steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Sonar usa el historial para saber qué código es nuevo.
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: 3.50.1
           cache: true
       - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
-      - run: flutter test --reporter=compact
+      - run: flutter test --coverage --reporter=compact
+      # Sin el secreto (forks, Dependabot o aún sin configurar) se salta el análisis.
+      - id: sonar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: echo "activo=${SONAR_TOKEN:+si}" >> "$GITHUB_OUTPUT"
+      - if: steps.sonar.outputs.activo == 'si'
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

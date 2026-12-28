@@ -75,11 +75,11 @@ class _DaySelector extends StatelessWidget {
     // Con el calendario y no con horas: hay días de 23 y de 25.
     DateTime plus(DateTime date, int days) => DateTime(date.year, date.month, date.day + days);
     final first = plus(today, -_daysBack);
-    final label = day == today
-        ? 'Hoy'
-        : day == plus(today, -1)
-        ? 'Ayer'
-        : MaterialLocalizations.of(context).formatMediumDate(day);
+    final label = switch (day) {
+      _ when day == today => 'Hoy',
+      _ when day == plus(today, -1) => 'Ayer',
+      _ => MaterialLocalizations.of(context).formatMediumDate(day),
+    };
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
