@@ -22,9 +22,11 @@ class StompServer {
           subscriptions.add((sockets.indexOf(socket), topic));
           if (forbidden.contains(topic)) {
             socket.add('ERROR\nmessage:No tienes permiso\n\n\x00');
-            socket.close();
+            _drop(socket);
           }
         }
+        // El cliente pudo enviarlo antes de saber del cierre: ya no se puede responder.
+        if (_dropped.contains(socket)) return;
         if (RegExp('receipt:(.*)').firstMatch(frame) case final receipt?) {
           socket.add('RECEIPT\nreceipt-id:${receipt.group(1)}\n\n\x00');
         }
@@ -35,7 +37,7 @@ class StompServer {
           socket.add('CONNECTED\nversion:1.2\n\n\x00');
         } else {
           socket.add('ERROR\nmessage:Token inválido\n\n\x00');
-          socket.close();
+          _drop(socket);
         }
       });
     });
@@ -46,6 +48,9 @@ class StompServer {
 
   final HttpServer _http;
   final sockets = <WebSocket>[];
+
+  /// Las que cerró el servidor: [WebSocket.readyState] sigue abierto hasta que responde el cliente.
+  final _dropped = <WebSocket>{};
 
   /// El token de cada intento de conexión.
   final tokens = <String?>[];
@@ -60,6 +65,14 @@ class StompServer {
   void send(String topic, Object body) => sockets.last.add(
     'MESSAGE\ndestination:$topic\nsubscription:sub-0\nmessage-id:1\ncontent-type:application/json\n\n${jsonEncode(body)}\x00',
   );
+
+  Future<void> _drop(WebSocket socket, [int? code, String? reason]) {
+    _dropped.add(socket);
+    return socket.close(code, reason);
+  }
+
+  /// Corta la última conexión.
+  Future<void> drop([int? code, String? reason]) => _drop(sockets.last, code, reason);
 
   Future<void> close() => _http.close(force: true);
 }
@@ -117,7 +130,7 @@ void main() {
     expect(positions.current, {'vehicleId': 7});
 
     server.accepts = (_) => false;
-    await server.sockets.last.close();
+    await server.drop();
     await until(() => live.offline.value);
 
     server.accepts = (_) => true;
@@ -181,7 +194,7 @@ void main() {
     ]) {
       server.subscriptions.clear();
       backend.user = user;
-      await server.sockets.last.close(1008, 'acceso cambiado');
+      await server.drop(1008, 'acceso cambiado');
       await connected();
       await until(() => server.subscriptions.length == 2);
       expect(server.subscriptions.map((s) => s.$2), topics.map((t) => '/topic/$t'));
@@ -212,7 +225,7 @@ void main() {
     await logIn();
     live.start();
     await until(() => backend.asked == 1);
-    await server.sockets.last.close();
+    await server.drop();
     await until(() => backend.asked == 2);
     backend.holdMe!.complete();
     await connected();
@@ -225,7 +238,7 @@ void main() {
     live.start();
     await connected();
     for (var i = 0; i < 5; i++) {
-      await server.sockets.last.close();
+      await server.drop();
       await connected();
     }
     expect(backend.refreshes, 0);
@@ -245,7 +258,7 @@ void main() {
     await connected();
     server.accepts = (_) => false;
     backend.rejectRefresh = true;
-    await server.sockets.last.close(1008, 'acceso cambiado');
+    await server.drop(1008, 'acceso cambiado');
     await until(() => !session.isLoggedIn);
   });
 
