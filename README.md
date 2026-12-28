@@ -6,6 +6,12 @@
 
 App Flutter para seguir una flota de vehículos en vivo y administrarla: posiciones en el mapa, viajes, geocercas y alertas. Es el cliente de [flotas-lite](https://github.com/eldobal/flotas-lite), una API en Spring Boot con PostGIS y WebSocket.
 
+<p align="center">
+  <img src="docs/capturas/demo.gif" width="280" alt="Demo: los vehículos se mueven en el mapa, uno entra a una geocerca, otro sale y supera su límite, y llegan las alertas">
+</p>
+
+<p align="center"><sub>Datos simulados, con el movimiento acelerado.</sub></p>
+
 | Mapa en vivo | Vehículos | Recorrido de un viaje | Alertas |
 |:---:|:---:|:---:|:---:|
 | <img src="docs/capturas/mapa.jpg" width="200" alt="Mapa de Santiago con dos vehículos, uno en rojo por exceso de velocidad, y una geocerca"> | <img src="docs/capturas/vehiculos.jpg" width="200" alt="Lista de vehículos con su patente y su velocidad actual"> | <img src="docs/capturas/recorrido.jpg" width="200" alt="Recorrido de un viaje en el mapa, con controles para avanzar y retroceder"> | <img src="docs/capturas/alertas.jpg" width="200" alt="Alertas pendientes: sin señal, exceso de velocidad y salida de una geocerca"> |
